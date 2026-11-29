@@ -118,6 +118,21 @@ keep outputs out of the package directory when torappu is installed as a wheel.
 `run_pipeline` returns the names of tasks that raised; `torappu run` exits 1 in
 that case.
 
+### Story archive
+
+The `StoryArchive` task runs after `GameData` and folds decoded story scripts
+into `storage/asset/gamedata/all/story/`. It accepts existing resource version
+directories without a ready marker, assumes their scripts are stable, and
+revisits the current version after decoding. The newest resource timestamp
+wins for each path. Scripts absent from newer versions stay in the archive.
+Scripts under `story/[uc]info/` are excluded.
+
+`all/.index.json` is published after the scripts. Its file keys use lowercase
+paths relative to `story/` with the `.txt` suffix removed. Each entry records
+the source resource version, SHA-256, and byte size. The task reports a conflict
+if two scripts at the same resource timestamp normalize to the same key and
+have different contents.
+
 ### Docker Usage
 
 The image runs as UID/GID `10001:10001`. Source files and dependencies remain
