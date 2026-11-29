@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from shutil import rmtree
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import anyio
 
@@ -125,11 +125,35 @@ class StoryArchiveTests(unittest.TestCase):
         self.write(NEW, "story/scene.txt", b"new")
         update_story_archive(self.gamedata, NEW)
         existing = self.index.read_bytes()
-        with patch("torappu.core.story_archive._write_atomic") as write:
+        with (
+            patch.object(Path, "write_bytes") as write_script,
+            patch.object(Path, "replace") as replace_index,
+        ):
             update_story_archive(self.gamedata)
             update_story_archive(self.gamedata, NEW)
-        write.assert_not_called()
+        write_script.assert_not_called()
+        replace_index.assert_not_called()
         self.assertEqual(self.index.read_bytes(), existing)
+
+    def test_updating_linked_scripts_preserves_the_original_files(self):
+        original = self.write(OLD, "story/original.txt", b"original")
+        self.story.mkdir(parents=True)
+        symbolic = self.story / "symbolic.txt"
+        hard = self.story / "hard.txt"
+        try:
+            symbolic.symlink_to(original)
+            hard.hardlink_to(original)
+        except (NotImplementedError, OSError) as exc:
+            self.skipTest(f"cannot create file links: {exc}")
+        self.write(NEW, "story/symbolic.txt", b"changed")
+        self.write(NEW, "story/hard.txt", b"changed")
+
+        update_story_archive(self.gamedata, NEW)
+
+        self.assertEqual(original.read_bytes(), b"original")
+        self.assertFalse(symbolic.is_symlink())
+        self.assertEqual(symbolic.read_bytes(), b"changed")
+        self.assertEqual(hard.read_bytes(), b"changed")
 
     def test_redecoding_a_partial_historical_version_repairs_its_scripts(self):
         self.write(OLD, "story/removed.txt", b"first line")
@@ -254,12 +278,10 @@ class StoryArchiveTests(unittest.TestCase):
         before = self.index.read_bytes()
         self.write(NEW, "story/scene.txt", b"new")
         self.write(NEW, "story/added.txt", b"added")
-        replace = Path.replace
 
         def fail_index_replace(source: Path, target: Path) -> Path:
-            if target == self.index:
-                raise OSError("index write failed")
-            return replace(source, target)
+            self.assertEqual(target, self.index)
+            raise OSError("index write failed")
 
         with (
             patch.object(
@@ -279,6 +301,35 @@ class StoryArchiveTests(unittest.TestCase):
         self.assertEqual(
             index["files"],
             {"added": {"res_version": NEW}, "scene": {"res_version": NEW}},
+        )
+
+    def test_interrupted_script_write_is_retried_before_publishing_index(self):
+        self.write(OLD, "story/scene.txt", b"old")
+        update_story_archive(self.gamedata, OLD)
+        before = self.index.read_bytes()
+        self.write(NEW, "story/scene.txt", b"complete")
+        script = self.story / "scene.txt"
+        write_bytes = Path.write_bytes
+
+        def interrupt_write(path: Path, content: bytes) -> int:
+            self.assertEqual(path, script)
+            write_bytes(path, content[:2])
+            raise OSError("script write interrupted")
+
+        with (
+            patch.object(
+                Path, "write_bytes", autospec=True, side_effect=interrupt_write
+            ),
+            self.assertRaisesRegex(OSError, "script write interrupted"),
+        ):
+            update_story_archive(self.gamedata, NEW)
+
+        self.assertEqual(self.index.read_bytes(), before)
+        self.assertEqual(script.read_bytes(), b"co")
+        update_story_archive(self.gamedata)
+        self.assertEqual(script.read_bytes(), b"complete")
+        self.assertEqual(
+            json.loads(self.index.read_bytes())["files"]["scene"]["res_version"], NEW
         )
 
     def test_pipeline_task_uses_successful_gamedata(self):
@@ -308,6 +359,37 @@ class StoryArchiveTests(unittest.TestCase):
 
         anyio.run(run)
         self.assertTrue(self.index.is_file())
+
+    def test_failed_redecode_clears_ready_marker_before_standalone_archive(self):
+        self.write(NEW, "story/scene.txt", b"complete")
+        ready = self.write(NEW, ".gamedata-ready.json", b"{}")
+        update_story_archive(self.gamedata, NEW)
+
+        async def partial_decode(*args):
+            self.write(NEW, "story/scene.txt", b"partial")
+            raise OSError("decode interrupted")
+
+        async def run():
+            client = Client(
+                Version(client_version="test", res_version=NEW), None, self.config
+            )
+            client.asset_to_bundle = {"gamedata/story/scene.txt": "story.ab"}
+            try:
+                with (
+                    patch.object(
+                        client, "fetch_asset_bundle", AsyncMock(return_value="story.ab")
+                    ),
+                    patch("torappu.core.tasks.gamedata._unpack_bundle", partial_decode),
+                    self.assertRaises(ExceptionGroup),
+                ):
+                    await gamedata.run(client, [])
+                await story_archive.run(client, [])
+            finally:
+                await client.aclose()
+
+        anyio.run(run)
+        self.assertFalse(ready.exists())
+        self.assertEqual((self.story / "scene.txt").read_bytes(), b"complete")
 
 
 if __name__ == "__main__":

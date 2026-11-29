@@ -7,7 +7,6 @@ from pathlib import Path
 from typing import Annotated, Literal
 from uuid import uuid4
 
-from filelock import FileLock
 from pydantic import BaseModel, Field
 
 from torappu.core.utils.path import RES_VERSION_PATTERN
@@ -44,14 +43,14 @@ def _read_index(path: Path) -> StoryIndex | None:
         raise ValueError(f"invalid story archive index {path}: {exc}") from exc
 
 
-def _write_atomic(path: Path, content: bytes) -> None:
+def _write_index(path: Path, index: StoryIndex) -> None:
     # Use the normal output umask so the service reading the shared volume can
     # serve these files. The temporary file is on the same filesystem as path.
     temporary = path.with_name(f".{uuid4().hex}.tmp")
     output = temporary.open("xb")
     try:
         with output:
-            output.write(content)
+            output.write((index.model_dump_json(indent=2) + "\n").encode())
         temporary.replace(path)
     finally:
         temporary.unlink(missing_ok=True)
@@ -124,9 +123,16 @@ def _publish_scripts(story: Path, sources: dict[str, StorySource]) -> None:
 
         target = directory / relative.name
         content = source.path.read_bytes()
-        if target.is_file(follow_symlinks=False) and target.read_bytes() == content:
-            continue
-        _write_atomic(target, content)
+        if target.is_file(follow_symlinks=False):
+            if target.read_bytes() == content:
+                continue
+            # Other names for a hard-linked file must retain their own contents.
+            if target.stat().st_nlink > 1:
+                target.unlink()
+        else:
+            # A link may point back into a version directory.
+            target.unlink(missing_ok=True)
+        target.write_bytes(content)
 
 
 def update_story_archive(
@@ -142,68 +148,64 @@ def update_story_archive(
     _ensure_directory(archive)
     story = archive / "story"
     index_path = archive / ".index.json"
-    with FileLock(gamedata_dir / ".story-archive.lock"):
-        previous_index = _read_index(index_path)
-        folded_versions = set(previous_index.folded_versions if previous_index else ())
-        files = previous_index.files.copy() if previous_index else {}
-        sources: dict[str, StorySource] = {}
+    previous_index = _read_index(index_path)
+    folded_versions = set(previous_index.folded_versions if previous_index else ())
+    files = previous_index.files.copy() if previous_index else {}
+    sources: dict[str, StorySource] = {}
 
-        versions: dict[str, list[Path]] = defaultdict(list)
-        for directory in gamedata_dir.iterdir():
-            match = RES_VERSION_PATTERN.fullmatch(directory.name)
-            if match and directory.is_dir(follow_symlinks=False):
-                versions[match["timestamp"]].append(directory)
+    versions: dict[str, list[Path]] = defaultdict(list)
+    for directory in gamedata_dir.iterdir():
+        match = RES_VERSION_PATTERN.fullmatch(directory.name)
+        if match and directory.is_dir(follow_symlinks=False):
+            versions[match["timestamp"]].append(directory)
 
-        for timestamp, directories in sorted(versions.items(), reverse=True):
-            pending = {
-                directory.name
-                for directory in directories
-                if directory.name not in folded_versions
-                or directory.name == current_version
-            }
-            if not pending:
+    for timestamp, directories in sorted(versions.items(), reverse=True):
+        pending = {
+            directory.name
+            for directory in directories
+            if directory.name not in folded_versions
+            or directory.name == current_version
+        }
+        if not pending:
+            continue
+
+        scripts = _sources_at_timestamp(directories, folded_versions)
+        for key, candidates in scripts.items():
+            if not any(source.version in pending for source in candidates):
                 continue
-
-            scripts = _sources_at_timestamp(directories, folded_versions)
-            for key, candidates in scripts.items():
-                if not any(source.version in pending for source in candidates):
-                    continue
-                previous = files.get(key)
-                # Compare the inputs when available, including a fresh decode
-                # of the indexed version. Fall back to the published copy only
-                # when the original input for this key is gone.
-                if (
-                    previous
-                    and previous.res_version[:17] == timestamp
-                    and all(
-                        source.version != previous.res_version for source in candidates
+            previous = files.get(key)
+            # Compare the inputs when available, including a fresh decode
+            # of the indexed version. Fall back to the published copy only
+            # when the original input for this key is gone.
+            if (
+                previous
+                and previous.res_version[:17] == timestamp
+                and all(source.version != previous.res_version for source in candidates)
+            ):
+                published = story / f"{key}.txt"
+                if not published.is_file(follow_symlinks=False):
+                    raise FileNotFoundError(
+                        f"missing archived story script {key!r} from "
+                        f"{previous.res_version} at {published}"
                     )
-                ):
-                    published = story / f"{key}.txt"
-                    if not published.is_file(follow_symlinks=False):
-                        raise FileNotFoundError(
-                            f"missing archived story script {key!r} from "
-                            f"{previous.res_version} at {published}"
-                        )
-                    candidates.append(StorySource(previous.res_version, published))
-                source = _select_source(key, candidates)
-                # The fixed-width timestamp occupies the first 17 characters.
-                if previous and previous.res_version[:17] > timestamp:
-                    continue
-                files[key] = StoryFile(res_version=source.version)
-                sources[key] = source
+                candidates.append(StorySource(previous.res_version, published))
+            source = _select_source(key, candidates)
+            # The fixed-width timestamp occupies the first 17 characters.
+            if previous and previous.res_version[:17] > timestamp:
+                continue
+            files[key] = StoryFile(res_version=source.version)
+            sources[key] = source
 
-        # Publish scripts first. If interrupted, the previous index stays in
-        # place and the next run rescans the uncommitted versions.
-        _publish_scripts(story, sources)
-        index = StoryIndex(
-            schema_version=2,
-            folded_versions=sorted(folded_versions),
-            files=dict(sorted(files.items())),
+    # Publish the index only after every changed script has been written.
+    _publish_scripts(story, sources)
+    index = StoryIndex(
+        schema_version=2,
+        folded_versions=sorted(folded_versions),
+        files=dict(sorted(files.items())),
+    )
+    if index != previous_index:
+        _write_index(index_path, index)
+        logger.info(
+            f"Story archive contains {len(files)} scripts from "
+            f"{len(folded_versions)} resource versions"
         )
-        if index != previous_index:
-            _write_atomic(index_path, (index.model_dump_json(indent=2) + "\n").encode())
-            logger.info(
-                f"Story archive contains {len(files)} scripts from "
-                f"{len(folded_versions)} resource versions"
-            )

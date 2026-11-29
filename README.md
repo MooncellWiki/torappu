@@ -132,8 +132,10 @@ version. Scripts under `story/[uc]info/` are excluded.
 File keys use lowercase paths relative to `story/` with the `.txt` suffix
 removed. If two inputs at the same timestamp normalize to the same key, their
 bytes must match. When the indexed input is gone, the published script supplies
-its bytes for this comparison. The task publishes changed scripts before the
-index and upgrades existing version 1 indexes to version 2 on the next run.
+its bytes for this comparison. One archive job writes changed scripts in place,
+then atomically replaces the index. Readers can see a partial script during a
+write. If a run is interrupted, rerun that resource version to finish its scripts.
+Existing version 1 indexes are upgraded to version 2 on the next run.
 
 ### Docker Usage
 
