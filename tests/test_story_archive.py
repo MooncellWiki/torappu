@@ -1,7 +1,6 @@
 import json
 import tempfile
 import unittest
-from hashlib import sha256
 from pathlib import Path
 from shutil import rmtree
 from unittest.mock import patch
@@ -21,14 +20,6 @@ LATE = "24-01-12-07-52-32-80033a"
 NEW = "26-11-13-06-37-23_892866"
 SAME_SECOND = "26-11-13-06-37-23-89286612"
 EMPTY = "26-11-30-12-03-15-89000000"
-
-
-def file_record(version: str, content: bytes) -> dict[str, str | int]:
-    return {
-        "res_version": version,
-        "sha256": sha256(content).hexdigest(),
-        "size": len(content),
-    }
 
 
 class StoryArchiveTests(unittest.TestCase):
@@ -67,11 +58,11 @@ class StoryArchiveTests(unittest.TestCase):
         self.assertEqual(
             json.loads(self.index.read_bytes()),
             {
-                "schema_version": 1,
+                "schema_version": 2,
                 "folded_versions": [OLD, NEW],
                 "files": {
-                    "activities/scene": file_record(NEW, newest),
-                    "obt/removed": file_record(OLD, old_only),
+                    "activities/scene": {"res_version": NEW},
+                    "obt/removed": {"res_version": OLD},
                 },
             },
         )
@@ -103,7 +94,7 @@ class StoryArchiveTests(unittest.TestCase):
 
         index = json.loads(self.index.read_bytes())
         self.assertEqual(index["folded_versions"], [NEW])
-        self.assertEqual(index["files"], {"real": file_record(NEW, b"inside")})
+        self.assertEqual(index["files"], {"real": {"res_version": NEW}})
 
     def test_late_older_version_adds_files_without_regressing_winner(self):
         self.write(NEW, "story/scene.txt", b"new")
@@ -125,8 +116,8 @@ class StoryArchiveTests(unittest.TestCase):
         self.assertEqual(
             index["files"],
             {
-                "late": file_record(LATE, b"historical"),
-                "scene": file_record(NEW, b"new"),
+                "late": {"res_version": LATE},
+                "scene": {"res_version": NEW},
             },
         )
 
@@ -140,34 +131,99 @@ class StoryArchiveTests(unittest.TestCase):
         write.assert_not_called()
         self.assertEqual(self.index.read_bytes(), existing)
 
-    def test_revisits_the_current_version_after_partial_historical_input(self):
-        self.write(NEW, "story/scene.txt", b"new")
-        update_story_archive(self.gamedata)
-        self.write(NEW, "story/extra.txt", b"added by successful decode")
-
+    def test_redecoding_a_partial_historical_version_repairs_its_scripts(self):
+        self.write(OLD, "story/removed.txt", b"first line")
+        self.write(OLD, "story/shared.txt", b"old")
+        self.write(NEW, "story/shared.txt", b"new")
         update_story_archive(self.gamedata, NEW)
 
+        self.write(OLD, "story/removed.txt", b"first line\nlast line")
+        self.write(OLD, "story/extra.txt", b"added by successful decode")
+        update_story_archive(self.gamedata, NEW)
+        self.assertEqual((self.story / "removed.txt").read_bytes(), b"first line")
+
+        update_story_archive(self.gamedata, OLD)
+
+        self.assertEqual(
+            (self.story / "removed.txt").read_bytes(), b"first line\nlast line"
+        )
         self.assertEqual(
             (self.story / "extra.txt").read_bytes(), b"added by successful decode"
         )
+        self.assertEqual((self.story / "shared.txt").read_bytes(), b"new")
+        self.assertEqual(
+            json.loads(self.index.read_bytes())["files"],
+            {
+                "removed": {"res_version": OLD},
+                "extra": {"res_version": OLD},
+                "shared": {"res_version": NEW},
+            },
+        )
+
+    def test_upgrades_an_existing_index_without_the_original_version_directory(self):
+        self.story.mkdir(parents=True)
+        (self.story / "removed.txt").write_bytes(b"old")
+        self.index.write_text(
+            json.dumps(
+                {
+                    "schema_version": 1,
+                    "folded_versions": [OLD],
+                    "files": {
+                        "removed": {"res_version": OLD, "sha256": "0" * 64, "size": 3}
+                    },
+                }
+            )
+        )
+
+        update_story_archive(self.gamedata)
+
+        self.assertEqual(
+            json.loads(self.index.read_bytes()),
+            {
+                "schema_version": 2,
+                "folded_versions": [OLD],
+                "files": {"removed": {"res_version": OLD}},
+            },
+        )
+        self.assertEqual((self.story / "removed.txt").read_bytes(), b"old")
 
     def test_same_timestamp_identical_files_have_deterministic_provenance(self):
         self.write(SAME_SECOND, "story/scene.txt", b"same")
         update_story_archive(self.gamedata)
+        # An interrupted publication can leave the script ahead of its index.
+        (self.story / "scene.txt").write_bytes(b"uncommitted newer script")
         self.write(NEW, "story/scene.txt", b"same")
 
         update_story_archive(self.gamedata)
 
         index = json.loads(self.index.read_bytes())
         self.assertEqual(index["folded_versions"], [SAME_SECOND, NEW])
-        self.assertEqual(index["files"]["scene"], file_record(NEW, b"same"))
+        self.assertEqual(index["files"]["scene"], {"res_version": NEW})
+        self.assertEqual((self.story / "scene.txt").read_bytes(), b"same")
+
+    def test_redecoded_version_must_agree_with_its_same_second_peer(self):
+        self.write(SAME_SECOND, "story/scene.txt", b"half")
+        update_story_archive(self.gamedata)
+        self.write(SAME_SECOND, "story/scene.txt", b"complete")
+        self.write(NEW, "story/scene.txt", b"other")
+
+        with self.assertRaisesRegex(ValueError, "conflicting story script 'scene'"):
+            update_story_archive(self.gamedata, SAME_SECOND)
+        self.assertEqual((self.story / "scene.txt").read_bytes(), b"half")
+
+        self.write(NEW, "story/scene.txt", b"complete")
+        update_story_archive(self.gamedata, SAME_SECOND)
+        self.assertEqual((self.story / "scene.txt").read_bytes(), b"complete")
+        self.assertEqual(
+            json.loads(self.index.read_bytes())["files"]["scene"], {"res_version": NEW}
+        )
 
     def test_same_timestamp_conflict_preserves_index_and_bytes(self):
         self.write(NEW, "story/scene.txt", b"first")
         update_story_archive(self.gamedata)
         before = self.index.read_bytes()
         rmtree(self.gamedata / NEW)
-        self.write(SAME_SECOND, "story/scene.txt", b"second")
+        self.write(SAME_SECOND, "story/scene.txt", b"other")
 
         with self.assertRaisesRegex(
             ValueError, rf"conflicting story script 'scene'.*{NEW}.*{SAME_SECOND}"
@@ -222,7 +278,7 @@ class StoryArchiveTests(unittest.TestCase):
         self.assertEqual(index["folded_versions"], [OLD, NEW])
         self.assertEqual(
             index["files"],
-            {"added": file_record(NEW, b"added"), "scene": file_record(NEW, b"new")},
+            {"added": {"res_version": NEW}, "scene": {"res_version": NEW}},
         )
 
     def test_pipeline_task_uses_successful_gamedata(self):
@@ -238,6 +294,15 @@ class StoryArchiveTests(unittest.TestCase):
                     await story_archive.run(client, [], [gamedata.name])
                 self.assertFalse(self.index.exists())
                 await story_archive.run(client, [])
+                self.write(NEW, "story/scene.txt", b"replacement")
+                await story_archive.run(client, [])
+                self.assertEqual((self.story / "scene.txt").read_bytes(), b"new")
+
+                self.write(NEW, ".gamedata-ready.json", b"{}")
+                await story_archive.run(client, [])
+                self.assertEqual(
+                    (self.story / "scene.txt").read_bytes(), b"replacement"
+                )
             finally:
                 await client.aclose()
 

@@ -3,7 +3,6 @@
 from collections import defaultdict
 from collections.abc import Iterator
 from dataclasses import dataclass
-from hashlib import sha256
 from pathlib import Path
 from typing import Annotated, Literal
 from uuid import uuid4
@@ -19,12 +18,11 @@ type ResourceVersion = Annotated[str, Field(pattern=RES_VERSION_PATTERN)]
 
 class StoryFile(BaseModel):
     res_version: ResourceVersion
-    sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
-    size: Annotated[int, Field(ge=0)]
 
 
 class StoryIndex(BaseModel):
-    schema_version: Literal[1]
+    # Version 1 also stored a digest and byte count in each file record.
+    schema_version: Literal[1, 2]
     folded_versions: list[ResourceVersion]
     files: dict[str, StoryFile]
 
@@ -33,13 +31,6 @@ class StoryIndex(BaseModel):
 class StorySource:
     version: str
     path: Path
-
-    def record(self, content: bytes) -> StoryFile:
-        return StoryFile(
-            res_version=self.version,
-            sha256=sha256(content).hexdigest(),
-            size=len(content),
-        )
 
 
 def _read_index(path: Path) -> StoryIndex | None:
@@ -86,27 +77,31 @@ def _scripts(version_dir: Path) -> Iterator[tuple[str, Path]]:
                 )
 
 
-def _candidates_at_timestamp(
+def _sources_at_timestamp(
     versions: list[Path], folded_versions: set[str]
-) -> dict[str, StorySource]:
-    candidates: dict[str, StorySource] = {}
-    # The timestamps are equal; use the greatest name for provenance only
-    # after checking that overlapping scripts have identical bytes.
-    for version_dir in sorted(
-        versions, key=lambda directory: directory.name, reverse=True
-    ):
+) -> dict[str, list[StorySource]]:
+    sources: dict[str, list[StorySource]] = defaultdict(list)
+    for version_dir in versions:
         for key, path in _scripts(version_dir):
-            previous = candidates.setdefault(key, StorySource(version_dir.name, path))
-            if (
-                previous.path != path
-                and previous.path.read_bytes() != path.read_bytes()
-            ):
-                raise ValueError(
-                    f"conflicting story script {key!r} at the same resource timestamp: "
-                    f"{previous.path} and {path}"
-                )
+            sources[key].append(StorySource(version_dir.name, path))
             folded_versions.add(version_dir.name)
-    return candidates
+    return sources
+
+
+def _select_source(key: str, sources: list[StorySource]) -> StorySource:
+    if len(sources) == 1:
+        return sources[0]
+    # The timestamps are equal. Use the greatest version name for provenance
+    # only after verifying that all sources agree on the bytes.
+    winner = max(sources, key=lambda source: source.version)
+    content = winner.path.read_bytes()
+    for source in sources:
+        if source != winner and source.path.read_bytes() != content:
+            raise ValueError(
+                f"conflicting story script {key!r} at the same resource timestamp: "
+                f"{winner.version} ({winner.path}) and {source.version} ({source.path})"
+            )
+    return winner
 
 
 def _ensure_directory(path: Path) -> None:
@@ -115,9 +110,7 @@ def _ensure_directory(path: Path) -> None:
         raise ValueError(f"expected a real story archive directory at {path}")
 
 
-def _publish_scripts(
-    story: Path, sources: dict[str, StorySource], files: dict[str, StoryFile]
-) -> None:
+def _publish_scripts(story: Path, sources: dict[str, StorySource]) -> None:
     _ensure_directory(story)
     directories = {story}
     for key, source in sorted(sources.items()):
@@ -131,12 +124,6 @@ def _publish_scripts(
 
         target = directory / relative.name
         content = source.path.read_bytes()
-        record = source.record(content)
-        expected = files[key]
-        if (record.sha256, record.size) != (expected.sha256, expected.size):
-            raise ValueError(
-                f"story script changed during archive update: {source.path}"
-            )
         if target.is_file(follow_symlinks=False) and target.read_bytes() == content:
             continue
         _write_atomic(target, content)
@@ -148,11 +135,12 @@ def update_story_archive(
     """Fold new version directories and revisit the just-decoded version, if any.
 
     Existing snapshots with scripts are eligible without a readiness marker.
-    Their files are expected to be stable once folded. The current version is
-    rescanned so a successful decode can add files to a partial historical input.
+    The just-decoded version can add missing scripts and repair its previously
+    published bytes. A newer version that supplied the same path still wins.
     """
     archive = gamedata_dir / "all"
     _ensure_directory(archive)
+    story = archive / "story"
     index_path = archive / ".index.json"
     with FileLock(gamedata_dir / ".story-archive.lock"):
         previous_index = _read_index(index_path)
@@ -167,36 +155,49 @@ def update_story_archive(
                 versions[match["timestamp"]].append(directory)
 
         for timestamp, directories in sorted(versions.items(), reverse=True):
-            if all(
-                directory.name in folded_versions and directory.name != current_version
+            pending = {
+                directory.name
                 for directory in directories
-            ):
+                if directory.name not in folded_versions
+                or directory.name == current_version
+            }
+            if not pending:
                 continue
 
-            candidates = _candidates_at_timestamp(directories, folded_versions)
-            for key, source in candidates.items():
+            scripts = _sources_at_timestamp(directories, folded_versions)
+            for key, candidates in scripts.items():
+                if not any(source.version in pending for source in candidates):
+                    continue
                 previous = files.get(key)
+                # Compare the inputs when available, including a fresh decode
+                # of the indexed version. Fall back to the published copy only
+                # when the original input for this key is gone.
+                if (
+                    previous
+                    and previous.res_version[:17] == timestamp
+                    and all(
+                        source.version != previous.res_version for source in candidates
+                    )
+                ):
+                    published = story / f"{key}.txt"
+                    if not published.is_file(follow_symlinks=False):
+                        raise FileNotFoundError(
+                            f"missing archived story script {key!r} from "
+                            f"{previous.res_version} at {published}"
+                        )
+                    candidates.append(StorySource(previous.res_version, published))
+                source = _select_source(key, candidates)
                 # The fixed-width timestamp occupies the first 17 characters.
                 if previous and previous.res_version[:17] > timestamp:
                     continue
-                record = source.record(source.path.read_bytes())
-                if previous and previous.res_version[:17] == timestamp:
-                    if (previous.sha256, previous.size) != (record.sha256, record.size):
-                        raise ValueError(
-                            f"conflicting story script {key!r} at the same resource "
-                            f"timestamp: indexed from {previous.res_version}, "
-                            f"found different bytes in {source.path}"
-                        )
-                    if previous.res_version > record.res_version:
-                        record = previous
-                files[key] = record
+                files[key] = StoryFile(res_version=source.version)
                 sources[key] = source
 
         # Publish scripts first. If interrupted, the previous index stays in
         # place and the next run rescans the uncommitted versions.
-        _publish_scripts(archive / "story", sources, files)
+        _publish_scripts(story, sources)
         index = StoryIndex(
-            schema_version=1,
+            schema_version=2,
             folded_versions=sorted(folded_versions),
             files=dict(sorted(files.items())),
         )

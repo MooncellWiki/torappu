@@ -121,17 +121,19 @@ that case.
 ### Story archive
 
 The `StoryArchive` task runs after `GameData` and folds decoded story scripts
-into `storage/asset/gamedata/all/story/`. It accepts existing resource version
-directories without a ready marker, assumes their scripts are stable, and
-revisits the current version after decoding. The newest resource timestamp
-wins for each path. Scripts absent from newer versions stay in the archive.
-Scripts under `story/[uc]info/` are excluded.
+into `storage/asset/gamedata/all/story/`. The newest resource timestamp wins
+for each path. Scripts absent from newer versions stay in the archive.
+The task accepts historical directories without a ready marker and skips
+versions already folded on ordinary runs. Re-decoding a version lets the task
+add missing scripts and replace incomplete copies still attributed to that
+version. Scripts under `story/[uc]info/` are excluded.
 
-`all/.index.json` is published after the scripts. Its file keys use lowercase
-paths relative to `story/` with the `.txt` suffix removed. Each entry records
-the source resource version, SHA-256, and byte size. The task reports a conflict
-if two scripts at the same resource timestamp normalize to the same key and
-have different contents.
+`all/.index.json` records the folded versions and each script's `res_version`.
+File keys use lowercase paths relative to `story/` with the `.txt` suffix
+removed. If two inputs at the same timestamp normalize to the same key, their
+bytes must match. When the indexed input is gone, the published script supplies
+its bytes for this comparison. The task publishes changed scripts before the
+index and upgrades existing version 1 indexes to version 2 on the next run.
 
 ### Docker Usage
 
