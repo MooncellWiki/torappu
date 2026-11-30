@@ -9,10 +9,9 @@ import anyio
 
 from torappu.config import Config
 from torappu.core.client import Client
-from torappu.core.story_archive import update_story_archive
 from torappu.core.tasks.base import UpstreamFailed
 from torappu.core.tasks.gamedata import gamedata
-from torappu.core.tasks.story_archive import story_archive
+from torappu.core.tasks.story_archive import story_archive, update_story_archive
 from torappu.models import Version
 
 OLD = "23-09-03-22-22-41-2c49c2"
