@@ -256,9 +256,6 @@ async def gamedata(client: Client, config: Config) -> None:
         }
     )
     paths = await amap(client.fetch_asset_bundle, bundles)
-    # A previous successful decode of this version may already have a marker.
-    ready_path = gamedata_dir / ".gamedata-ready.json"
-    ready_path.unlink(missing_ok=True)
     async with anyio.create_task_group() as tg:
         for path in paths:
             tg.start_soon(_unpack_bundle, path, gamedata_dir, config.fbs_dir)
@@ -268,6 +265,7 @@ async def gamedata(client: Client, config: Config) -> None:
         latest.unlink(True)
         latest.symlink_to(f"./{client.version.res_version}", True)
 
+    ready_path = gamedata_dir / ".gamedata-ready.json"
     ready_path.parent.mkdir(parents=True, exist_ok=True)
     ready_path.write_text(
         GameDataReady().model_dump_json(indent=2) + "\n",

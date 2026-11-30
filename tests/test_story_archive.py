@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from shutil import rmtree
-from unittest.mock import AsyncMock, patch
+from unittest.mock import patch
 
 import anyio
 
@@ -350,6 +350,9 @@ class StoryArchiveTests(unittest.TestCase):
                 self.assertEqual((self.story / "scene.txt").read_bytes(), b"new")
 
                 self.write(NEW, ".gamedata-ready.json", b"{}")
+                with self.assertRaises(UpstreamFailed):
+                    await story_archive.run(client, [], [gamedata.name])
+                self.assertEqual((self.story / "scene.txt").read_bytes(), b"new")
                 await story_archive.run(client, [])
                 self.assertEqual(
                     (self.story / "scene.txt").read_bytes(), b"replacement"
@@ -359,37 +362,6 @@ class StoryArchiveTests(unittest.TestCase):
 
         anyio.run(run)
         self.assertTrue(self.index.is_file())
-
-    def test_failed_redecode_clears_ready_marker_before_standalone_archive(self):
-        self.write(NEW, "story/scene.txt", b"complete")
-        ready = self.write(NEW, ".gamedata-ready.json", b"{}")
-        update_story_archive(self.gamedata, NEW)
-
-        async def partial_decode(*args):
-            self.write(NEW, "story/scene.txt", b"partial")
-            raise OSError("decode interrupted")
-
-        async def run():
-            client = Client(
-                Version(client_version="test", res_version=NEW), None, self.config
-            )
-            client.asset_to_bundle = {"gamedata/story/scene.txt": "story.ab"}
-            try:
-                with (
-                    patch.object(
-                        client, "fetch_asset_bundle", AsyncMock(return_value="story.ab")
-                    ),
-                    patch("torappu.core.tasks.gamedata._unpack_bundle", partial_decode),
-                    self.assertRaises(ExceptionGroup),
-                ):
-                    await gamedata.run(client, [])
-                await story_archive.run(client, [])
-            finally:
-                await client.aclose()
-
-        anyio.run(run)
-        self.assertFalse(ready.exists())
-        self.assertEqual((self.story / "scene.txt").read_bytes(), b"complete")
 
 
 if __name__ == "__main__":
