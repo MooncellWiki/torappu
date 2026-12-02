@@ -138,6 +138,19 @@ class AnonCacheTests(unittest.TestCase):
         self.assertEqual(self.fetch("v2", info, payload), [path])
         self.assertEqual(len(self.requests), 1)
 
+    def test_download_url_preserves_bundle_name_hash(self):
+        name = "refs/fx/texture/object.f8d46f.ab"
+        payload = b"refs bundle"
+        info = ab_info(name, md5(payload).hexdigest(), payload, meta=0)
+
+        self.fetch("v1", info, payload)
+        self.assertEqual(
+            self.requests,
+            [
+                "/assetbundle/official/Android/assets/v1/refs_fx_texture_object.f8d46f.dat"
+            ],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

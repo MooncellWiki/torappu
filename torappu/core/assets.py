@@ -146,7 +146,11 @@ class AssetBundleClient:
     async def download_ab(self, path: str, dest: Path) -> None:
         """Stream the bundle zip into ``dest``; 下载失败时清理 ``dest``。"""
         logger.debug(f"Downloading {path}")
-        filename = f"{hg_normalize_url(path.rsplit('.')[0])}.dat"
+        filename = hg_normalize_url(path)
+        extension_start = filename.rfind(".")
+        if 0 <= extension_start < len(filename) - 1:
+            filename = filename[:extension_start]
+        filename += ".dat"
         try:
             async with self._download_semaphore:
                 async with self.http_client.stream(
