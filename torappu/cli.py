@@ -84,6 +84,8 @@ def run(
         logger.error(f"{len(failed)} task(s) failed: {', '.join(failed)}")
         sys.exit(1)
 
+    logger.info(f"Pipeline completed successfully for {client_version} {res_version}")
+
 
 cli.add_command(lookup)
 
