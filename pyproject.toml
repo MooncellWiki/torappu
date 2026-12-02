@@ -1,6 +1,6 @@
 [project]
 name = "torappu"
-version = "2.10.1"
+version = "2.11.0"
 description = "unpacker for arknights"
 authors = [
   { name = "daflyinbed", email = "1677759063@qq.com" },
