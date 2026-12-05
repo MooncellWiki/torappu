@@ -129,6 +129,13 @@ folded once it has a ready marker. Re-decoding a version lets the task
 add missing scripts and replace incomplete copies still attributed to that
 version. Scripts under `story/[uc]info/` are excluded.
 
+`GameData` creates `.gamedata-decoding` in a version directory before it
+decodes into it and removes the file after writing the ready marker. An earlier
+ready marker stays in place during a re-decode. The task skips a directory with
+`.gamedata-decoding` and logs a warning, so the partial output of a running or
+interrupted decode is neither folded nor used for repairs. The next successful
+`GameData` run of that version removes the file.
+
 `all/.index.json` records the folded versions and each script's `res_version`.
 File keys use lowercase paths relative to `story/` with the `.txt` suffix
 removed. If two inputs at the same timestamp normalize to the same key, their

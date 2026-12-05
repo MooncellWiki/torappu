@@ -19,7 +19,7 @@ from torappu.core.utils.thread import run_sync
 from torappu.log import logger
 
 from .base import TaskContext, UpstreamFailed, task
-from .gamedata import READY_MARKER, gamedata
+from .gamedata import DECODING_MARKER, READY_MARKER, gamedata
 
 type ResourceVersion = Annotated[str, Field(pattern=RES_VERSION_PATTERN)]
 
@@ -221,6 +221,7 @@ def update_story_archive(
     """Fold new version directories and revisit the just-decoded version, if any.
 
     Existing snapshots with scripts are eligible without a readiness marker.
+    A directory GameData is decoding, or failed to finish, is skipped.
     The just-decoded version can add missing scripts and repair its previously
     published bytes. A newer version that supplied the same path still wins.
     """
@@ -243,8 +244,15 @@ def _fold_versions(gamedata_dir: Path, current_version: str | None) -> None:
     versions: dict[str, list[Path]] = defaultdict(list)
     for directory in gamedata_dir.iterdir():
         match = RES_VERSION_PATTERN.fullmatch(directory.name)
-        if match and directory.is_dir(follow_symlinks=False):
-            versions[match["timestamp"]].append(directory)
+        if not match or not directory.is_dir(follow_symlinks=False):
+            continue
+        if (directory / DECODING_MARKER).exists():
+            logger.warning(
+                f"Skipping story scripts of {directory.name}: its GameData decode "
+                "is running or was interrupted"
+            )
+            continue
+        versions[match["timestamp"]].append(directory)
 
     for timestamp, directories in sorted(versions.items(), reverse=True):
         pending = {

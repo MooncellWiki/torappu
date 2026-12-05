@@ -5,7 +5,7 @@ import threading
 import unittest
 from pathlib import Path
 from shutil import rmtree
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import anyio
 
@@ -13,7 +13,7 @@ from torappu.config import Config
 from torappu.core.client import Client
 from torappu.core.tasks import story_archive as story_archive_module
 from torappu.core.tasks.base import UpstreamFailed
-from torappu.core.tasks.gamedata import READY_MARKER, gamedata
+from torappu.core.tasks.gamedata import DECODING_MARKER, READY_MARKER, gamedata
 from torappu.core.tasks.story_archive import story_archive, update_story_archive
 from torappu.log import logger
 from torappu.models import Version
@@ -393,6 +393,18 @@ class StoryArchiveTests(unittest.TestCase):
             json.loads(self.index.read_bytes())["folded_versions"], [NEW, EMPTY]
         )
 
+    def test_directory_being_decoded_is_not_folded(self):
+        self.write(NEW, "story/scene.txt", b"partial")
+        decoding = self.write(NEW, DECODING_MARKER, b"")
+
+        update_story_archive(self.gamedata, NEW)
+
+        self.assertFalse((self.story / "scene.txt").exists())
+        self.assertEqual(json.loads(self.index.read_bytes())["folded_versions"], [])
+        decoding.unlink()
+        update_story_archive(self.gamedata)
+        self.assertEqual(json.loads(self.index.read_bytes())["folded_versions"], [NEW])
+
     def test_scripts_reach_the_disk_before_the_index(self):
         self.write(NEW, "story/act/scene.txt", b"new")
         events: list[tuple[str, Path]] = []
@@ -439,6 +451,54 @@ class StoryArchiveTests(unittest.TestCase):
 
         with self.assertRaisesRegex(ValueError, "invalid story archive index"):
             update_story_archive(self.gamedata)
+
+    def test_interrupted_redecode_is_not_archived_until_gamedata_succeeds(self):
+        self.write(NEW, "story/scene.txt", b"complete")
+        ready = self.write(NEW, READY_MARKER, b"{}")
+        update_story_archive(self.gamedata, NEW)
+        decoding = self.gamedata / NEW / DECODING_MARKER
+
+        async def interrupted_decode(*args):
+            self.assertTrue(decoding.exists())
+            self.write(NEW, "story/scene.txt", b"partial")
+            raise OSError("decode interrupted")
+
+        async def finished_decode(*args):
+            self.write(NEW, "story/scene.txt", b"repaired")
+
+        async def run():
+            client = Client(
+                Version(client_version="test", res_version=NEW), None, self.config
+            )
+            client.asset_to_bundle = {"gamedata/story/scene.txt": "story.ab"}
+            unpack = "torappu.core.tasks.gamedata._unpack_bundle"
+            try:
+                with patch.object(
+                    client, "fetch_asset_bundle", AsyncMock(return_value="story.ab")
+                ):
+                    with (
+                        patch(unpack, interrupted_decode),
+                        self.assertRaises(ExceptionGroup),
+                    ):
+                        await gamedata.run(client, [])
+                    self.assertTrue(ready.is_file())
+                    # StoryArchive on its own, as with -e GameData.
+                    await story_archive.run(client, [])
+                    self.assertEqual(
+                        (self.story / "scene.txt").read_bytes(), b"complete"
+                    )
+
+                    with patch(unpack, finished_decode):
+                        await gamedata.run(client, [])
+                    self.assertFalse(decoding.exists())
+                    await story_archive.run(client, [])
+                    self.assertEqual(
+                        (self.story / "scene.txt").read_bytes(), b"repaired"
+                    )
+            finally:
+                await client.aclose()
+
+        anyio.run(run)
 
     @unittest.skipIf(sys.platform == "win32", "holds the lock with fcntl")
     def test_concurrent_runs_wait_for_the_lock(self):
