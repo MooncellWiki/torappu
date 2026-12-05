@@ -124,18 +124,21 @@ The `StoryArchive` task runs after `GameData` and folds decoded story scripts
 into `storage/asset/gamedata/all/story/`. The newest resource timestamp wins
 for each path. Scripts absent from newer versions stay in the archive.
 The task accepts historical directories without a ready marker and skips
-versions already folded on ordinary runs. Re-decoding a version lets the task
+versions already folded on ordinary runs. A directory without scripts is
+folded once it has a ready marker. Re-decoding a version lets the task
 add missing scripts and replace incomplete copies still attributed to that
 version. Scripts under `story/[uc]info/` are excluded.
 
 `all/.index.json` records the folded versions and each script's `res_version`.
 File keys use lowercase paths relative to `story/` with the `.txt` suffix
 removed. If two inputs at the same timestamp normalize to the same key, their
-bytes must match. When the indexed input is gone, the published script supplies
-its bytes for this comparison. One archive job writes changed scripts in place,
-then atomically replaces the index. Readers can see a partial script during a
-write. If a run is interrupted, rerun that resource version to finish its scripts.
-Existing version 1 indexes are upgraded to version 2 on the next run.
+bytes must match, unless a newer timestamp already supplies that key. When the
+indexed input is gone, the published script supplies its bytes for this
+comparison. One archive job writes changed scripts in place and flushes them to
+disk, then atomically replaces the index. Linked scripts are replaced with
+files of their own. Readers can see a partial script during a write. If a run
+is interrupted, rerun that resource version to finish its scripts. Existing
+version 1 indexes are upgraded to version 2 on the next run.
 
 ### Docker Usage
 

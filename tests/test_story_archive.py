@@ -9,12 +9,14 @@ import anyio
 
 from torappu.config import Config
 from torappu.core.client import Client
+from torappu.core.tasks import story_archive as story_archive_module
 from torappu.core.tasks.base import UpstreamFailed
-from torappu.core.tasks.gamedata import gamedata
+from torappu.core.tasks.gamedata import READY_MARKER, gamedata
 from torappu.core.tasks.story_archive import story_archive, update_story_archive
 from torappu.models import Version
 
 OLD = "23-09-03-22-22-41-2c49c2"
+OLD_PEER = "23-09-03-22-22-41_abcdef"
 LATE = "24-01-12-07-52-32-80033a"
 NEW = "26-11-13-06-37-23_892866"
 SAME_SECOND = "26-11-13-06-37-23-89286612"
@@ -72,7 +74,7 @@ class StoryArchiveTests(unittest.TestCase):
             },
             {"activities/scene.txt", "obt/removed.txt"},
         )
-        self.assertFalse((self.story.parent / ".gamedata-ready.json").exists())
+        self.assertFalse((self.story.parent / READY_MARKER).exists())
 
     def test_symlink_inputs_are_skipped(self):
         source = self.write("invalid", "story/script.txt", b"outside")
@@ -125,7 +127,7 @@ class StoryArchiveTests(unittest.TestCase):
         update_story_archive(self.gamedata, NEW)
         existing = self.index.read_bytes()
         with (
-            patch.object(Path, "write_bytes") as write_script,
+            patch.object(story_archive_module, "_write_script") as write_script,
             patch.object(Path, "replace") as replace_index,
         ):
             update_story_archive(self.gamedata)
@@ -146,6 +148,9 @@ class StoryArchiveTests(unittest.TestCase):
             self.skipTest(f"cannot create file links: {exc}")
         self.write(NEW, "story/symbolic.txt", b"changed")
         self.write(NEW, "story/hard.txt", b"changed")
+        same_input = self.write(NEW, "story/same.txt", b"same")
+        same = self.story / "same.txt"
+        same.hardlink_to(same_input)
 
         update_story_archive(self.gamedata, NEW)
 
@@ -153,6 +158,10 @@ class StoryArchiveTests(unittest.TestCase):
         self.assertFalse(symbolic.is_symlink())
         self.assertEqual(symbolic.read_bytes(), b"changed")
         self.assertEqual(hard.read_bytes(), b"changed")
+        # GameData rewrites its outputs in place on a re-decode.
+        self.assertEqual(same.stat().st_nlink, 1)
+        same_input.write_bytes(b"rewritten")
+        self.assertEqual(same.read_bytes(), b"same")
 
     def test_redecoding_a_partial_historical_version_repairs_its_scripts(self):
         self.write(OLD, "story/removed.txt", b"first line")
@@ -308,16 +317,16 @@ class StoryArchiveTests(unittest.TestCase):
         before = self.index.read_bytes()
         self.write(NEW, "story/scene.txt", b"complete")
         script = self.story / "scene.txt"
-        write_bytes = Path.write_bytes
+        write_script = story_archive_module._write_script
 
-        def interrupt_write(path: Path, content: bytes) -> int:
+        def interrupt_write(path: Path, content: bytes) -> None:
             self.assertEqual(path, script)
-            write_bytes(path, content[:2])
+            write_script(path, content[:2])
             raise OSError("script write interrupted")
 
         with (
             patch.object(
-                Path, "write_bytes", autospec=True, side_effect=interrupt_write
+                story_archive_module, "_write_script", side_effect=interrupt_write
             ),
             self.assertRaisesRegex(OSError, "script write interrupted"),
         ):
@@ -330,6 +339,91 @@ class StoryArchiveTests(unittest.TestCase):
         self.assertEqual(
             json.loads(self.index.read_bytes())["files"]["scene"]["res_version"], NEW
         )
+
+    def test_superseded_same_second_conflict_does_not_block_the_archive(self):
+        self.write(NEW, "story/scene.txt", b"new")
+        self.write(OLD, "story/scene.txt", b"a")
+        self.write(OLD_PEER, "story/scene.txt", b"b")
+        self.write(OLD_PEER, "story/old_only.txt", b"historical")
+
+        update_story_archive(self.gamedata)
+
+        self.assertEqual((self.story / "scene.txt").read_bytes(), b"new")
+        self.assertEqual((self.story / "old_only.txt").read_bytes(), b"historical")
+        index = json.loads(self.index.read_bytes())
+        self.assertEqual(index["folded_versions"], [OLD, OLD_PEER, NEW])
+        self.assertEqual(
+            index["files"],
+            {"old_only": {"res_version": OLD_PEER}, "scene": {"res_version": NEW}},
+        )
+
+    def test_finished_decode_without_scripts_is_folded(self):
+        self.write(NEW, "story/scene.txt", b"new")
+        self.write(EMPTY, "story/story_variables.json", b"{}")
+        self.write(EMPTY, READY_MARKER, b"{}")
+        self.write(LATE, "resource_manifest_idx.json", b"{}")
+
+        update_story_archive(self.gamedata)
+
+        # LATE has no marker, so its decode may still be in progress.
+        self.assertEqual(
+            json.loads(self.index.read_bytes())["folded_versions"], [NEW, EMPTY]
+        )
+
+    def test_scripts_reach_the_disk_before_the_index(self):
+        self.write(NEW, "story/act/scene.txt", b"new")
+        events: list[tuple[str, Path]] = []
+        write_script = story_archive_module._write_script
+        sync_directory = story_archive_module._sync_directory
+        replace = Path.replace
+
+        def record_script(path: Path, content: bytes) -> None:
+            events.append(("script", path))
+            write_script(path, content)
+
+        def record_sync(path: Path) -> None:
+            events.append(("sync", path))
+            sync_directory(path)
+
+        def record_replace(source: Path, target: Path) -> Path:
+            events.append(("replace", target))
+            return replace(source, target)
+
+        with (
+            patch.object(
+                story_archive_module, "_write_script", side_effect=record_script
+            ),
+            patch.object(
+                story_archive_module, "_sync_directory", side_effect=record_sync
+            ),
+            patch.object(Path, "replace", autospec=True, side_effect=record_replace),
+        ):
+            update_story_archive(self.gamedata)
+
+        replaced = events.index(("replace", self.index))
+        for before in [
+            ("script", self.story / "act/scene.txt"),
+            ("sync", self.story / "act"),
+            ("sync", self.story),
+            ("sync", self.story.parent),
+        ]:
+            self.assertLess(events.index(before), replaced)
+        self.assertEqual(events[replaced + 1 :], [("sync", self.story.parent)])
+
+    def test_index_rejects_a_version_with_a_trailing_newline(self):
+        self.story.mkdir(parents=True)
+        self.index.write_text(
+            json.dumps(
+                {
+                    "schema_version": 2,
+                    "folded_versions": [f"{OLD}\n"],
+                    "files": {},
+                }
+            )
+        )
+
+        with self.assertRaisesRegex(ValueError, "invalid story archive index"):
+            update_story_archive(self.gamedata)
 
     def test_pipeline_task_uses_successful_gamedata(self):
         self.assertGreater(story_archive.priority, gamedata.priority)
@@ -348,7 +442,7 @@ class StoryArchiveTests(unittest.TestCase):
                 await story_archive.run(client, [])
                 self.assertEqual((self.story / "scene.txt").read_bytes(), b"new")
 
-                self.write(NEW, ".gamedata-ready.json", b"{}")
+                self.write(NEW, READY_MARKER, b"{}")
                 with self.assertRaises(UpstreamFailed):
                     await story_archive.run(client, [], [gamedata.name])
                 self.assertEqual((self.story / "scene.txt").read_bytes(), b"new")

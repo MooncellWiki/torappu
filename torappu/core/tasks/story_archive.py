@@ -1,22 +1,24 @@
 """Fold decoded story scripts into the cumulative archive and its index."""
 
+import os
+import sys
 from collections import defaultdict
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, BinaryIO, Literal
 from uuid import uuid4
 
-import anyio
 from pydantic import BaseModel, Field
 
 from torappu.config import Config
 from torappu.core.di import Depends
 from torappu.core.utils.path import RES_VERSION_PATTERN
+from torappu.core.utils.thread import run_sync
 from torappu.log import logger
 
 from .base import TaskContext, UpstreamFailed, task
-from .gamedata import gamedata
+from .gamedata import READY_MARKER, gamedata
 
 type ResourceVersion = Annotated[str, Field(pattern=RES_VERSION_PATTERN)]
 
@@ -49,6 +51,37 @@ def _read_index(path: Path) -> StoryIndex | None:
         raise ValueError(f"invalid story archive index {path}: {exc}") from exc
 
 
+def _timestamp(version: str) -> str:
+    match = RES_VERSION_PATTERN.fullmatch(version)
+    if match is None:
+        raise ValueError(f"invalid resource version {version!r}")
+    return match["timestamp"]
+
+
+def _write_durably(output: BinaryIO, content: bytes) -> None:
+    # Scripts must be on disk before the index that lists them replaces the
+    # old one, or a crash can leave the index ahead of the scripts.
+    output.write(content)
+    output.flush()
+    os.fsync(output.fileno())
+
+
+def _sync_directory(path: Path) -> None:
+    # Make created or renamed entries durable. Windows cannot open a directory.
+    if sys.platform == "win32":
+        return
+    descriptor = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
+def _write_script(path: Path, content: bytes) -> None:
+    with path.open("wb") as output:
+        _write_durably(output, content)
+
+
 def _write_index(path: Path, index: StoryIndex) -> None:
     # Use the normal output umask so the service reading the shared volume can
     # serve these files. The temporary file is on the same filesystem as path.
@@ -56,10 +89,11 @@ def _write_index(path: Path, index: StoryIndex) -> None:
     output = temporary.open("xb")
     try:
         with output:
-            output.write((index.model_dump_json(indent=2) + "\n").encode())
+            _write_durably(output, (index.model_dump_json(indent=2) + "\n").encode())
         temporary.replace(path)
     finally:
         temporary.unlink(missing_ok=True)
+    _sync_directory(path.parent)
 
 
 def _raise_walk_error(error: OSError) -> None:
@@ -109,36 +143,49 @@ def _select_source(key: str, sources: list[StorySource]) -> StorySource:
     return winner
 
 
-def _ensure_directory(path: Path) -> None:
+def _ensure_directory(path: Path) -> bool:
+    """Create ``path`` if it is missing and return whether it was created."""
+    created = not path.exists(follow_symlinks=False)
     path.mkdir(exist_ok=True)
     if not path.is_dir(follow_symlinks=False):
         raise ValueError(f"expected a real story archive directory at {path}")
+    return created
+
+
+def _is_own_file(path: Path) -> bool:
+    # Neither a symbolic link nor one of several names for the same file.
+    return path.is_file(follow_symlinks=False) and path.stat().st_nlink == 1
 
 
 def _publish_scripts(story: Path, sources: dict[str, StorySource]) -> None:
-    _ensure_directory(story)
+    # Directories whose entries change, synced before the index is replaced.
+    changed = {story.parent} if _ensure_directory(story) else set()
     directories = {story}
     for key, source in sorted(sources.items()):
         relative = Path(f"{key}.txt")
         directory = story
         for part in relative.parent.parts:
-            directory /= part
+            parent, directory = directory, directory / part
             if directory not in directories:
-                _ensure_directory(directory)
+                if _ensure_directory(directory):
+                    changed.add(parent)
                 directories.add(directory)
 
         target = directory / relative.name
         content = source.path.read_bytes()
-        if target.is_file(follow_symlinks=False):
-            if target.read_bytes() == content:
+        if _is_own_file(target):
+            if target.stat().st_size == len(content) and target.read_bytes() == content:
                 continue
-            # Other names for a hard-linked file must retain their own contents.
-            if target.stat().st_nlink > 1:
-                target.unlink()
         else:
-            # A link may point back into a version directory.
+            # A symbolic or hard link may share its bytes with a version
+            # directory, which GameData rewrites in place. Give the archive
+            # its own file even when the bytes currently match.
             target.unlink(missing_ok=True)
-        target.write_bytes(content)
+            changed.add(directory)
+        _write_script(target, content)
+
+    for directory in changed:
+        _sync_directory(directory)
 
 
 def update_story_archive(
@@ -176,16 +223,25 @@ def update_story_archive(
             continue
 
         scripts = _sources_at_timestamp(directories, folded_versions)
+        # A finished decode without scripts has nothing left to fold.
+        folded_versions.update(
+            name for name in pending if (gamedata_dir / name / READY_MARKER).is_file()
+        )
         for key, candidates in scripts.items():
             if not any(source.version in pending for source in candidates):
                 continue
             previous = files.get(key)
+            previous_timestamp = _timestamp(previous.res_version) if previous else None
+            # A newer timestamp supplies this path, so these inputs are never
+            # published and need not agree with each other.
+            if previous_timestamp is not None and previous_timestamp > timestamp:
+                continue
             # Compare the inputs when available, including a fresh decode
             # of the indexed version. Fall back to the published copy only
             # when the original input for this key is gone.
             if (
                 previous
-                and previous.res_version[:17] == timestamp
+                and previous_timestamp == timestamp
                 and all(source.version != previous.res_version for source in candidates)
             ):
                 published = story / f"{key}.txt"
@@ -196,13 +252,10 @@ def update_story_archive(
                     )
                 candidates.append(StorySource(previous.res_version, published))
             source = _select_source(key, candidates)
-            # The fixed-width timestamp occupies the first 17 characters.
-            if previous and previous.res_version[:17] > timestamp:
-                continue
             files[key] = StoryFile(res_version=source.version)
             sources[key] = source
 
-    # Publish the index only after every changed script has been written.
+    # Publish the index only after every changed script is on disk.
     _publish_scripts(story, sources)
     index = StoryIndex(
         schema_version=2,
@@ -222,7 +275,7 @@ def _decoded_version(context: TaskContext) -> str | None:
         raise UpstreamFailed(f"{gamedata.name} failed; story archive was not updated")
     # GameData may have been excluded when running StoryArchive on its own.
     version = context.client.version.res_version
-    ready = context.client.config.gamedata_dir / version / ".gamedata-ready.json"
+    ready = context.client.config.gamedata_dir / version / READY_MARKER
     return version if ready.is_file() else None
 
 
@@ -230,6 +283,4 @@ def _decoded_version(context: TaskContext) -> str | None:
 async def story_archive(
     res_version: Annotated[str | None, Depends(_decoded_version)], config: Config
 ) -> None:
-    await anyio.to_thread.run_sync(
-        update_story_archive, config.gamedata_dir, res_version
-    )
+    await run_sync(update_story_archive)(config.gamedata_dir, res_version)

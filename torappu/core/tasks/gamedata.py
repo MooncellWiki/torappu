@@ -45,6 +45,9 @@ from torappu.models import GameDataReady
 
 from .base import task
 
+# Written into ``<res_version>/`` after every gamedata bundle of it was decoded.
+READY_MARKER = ".gamedata-ready.json"
+
 
 class ConverterType(IntEnum):
     """``ConverterFactory.ConverterType`` values of the non-flatbuffer converters.
@@ -265,7 +268,7 @@ async def gamedata(client: Client, config: Config) -> None:
         latest.unlink(True)
         latest.symlink_to(f"./{client.version.res_version}", True)
 
-    ready_path = gamedata_dir / ".gamedata-ready.json"
+    ready_path = gamedata_dir / READY_MARKER
     ready_path.parent.mkdir(parents=True, exist_ok=True)
     ready_path.write_text(
         GameDataReady().model_dump_json(indent=2) + "\n",
