@@ -247,12 +247,17 @@ def update_story_archive(
                 and all(source.version != previous.res_version for source in candidates)
             ):
                 published = story / f"{key}.txt"
-                if not published.is_file(follow_symlinks=False):
-                    raise FileNotFoundError(
-                        f"missing archived story script {key!r} from "
-                        f"{previous.res_version} at {published}"
+                if published.is_file(follow_symlinks=False):
+                    candidates.append(StorySource(previous.res_version, published))
+                else:
+                    # Neither copy of the indexed bytes is left to compare
+                    # with, so the remaining inputs restore the script.
+                    logger.warning(
+                        f"Archived story script {key!r} from {previous.res_version} "
+                        f"is missing at {published} and its input is gone; "
+                        "restoring it from "
+                        + ", ".join(sorted(source.version for source in candidates))
                     )
-                candidates.append(StorySource(previous.res_version, published))
             source = _select_source(key, candidates)
             files[key] = StoryFile(res_version=source.version)
             sources[key] = source

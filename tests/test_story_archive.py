@@ -13,6 +13,7 @@ from torappu.core.tasks import story_archive as story_archive_module
 from torappu.core.tasks.base import UpstreamFailed
 from torappu.core.tasks.gamedata import READY_MARKER, gamedata
 from torappu.core.tasks.story_archive import story_archive, update_story_archive
+from torappu.log import logger
 from torappu.models import Version
 
 OLD = "23-09-03-22-22-41-2c49c2"
@@ -260,6 +261,27 @@ class StoryArchiveTests(unittest.TestCase):
 
         self.assertEqual((self.story / "scene.txt").read_bytes(), b"first")
         self.assertEqual(self.index.read_bytes(), before)
+
+    def test_missing_published_copy_is_restored_from_same_second_inputs(self):
+        self.write(NEW, "story/scene.txt", b"first")
+        update_story_archive(self.gamedata)
+        rmtree(self.gamedata / NEW)
+        (self.story / "scene.txt").unlink()
+        self.write(SAME_SECOND, "story/scene.txt", b"other")
+        warnings: list[str] = []
+        handler = logger.add(warnings.append, level="WARNING", format="{message}")
+        self.addCleanup(logger.remove, handler)
+
+        update_story_archive(self.gamedata)
+
+        self.assertEqual((self.story / "scene.txt").read_bytes(), b"other")
+        self.assertEqual(
+            json.loads(self.index.read_bytes())["files"]["scene"],
+            {"res_version": SAME_SECOND},
+        )
+        self.assertEqual(len(warnings), 1)
+        self.assertIn(f"'scene' from {NEW} is missing", warnings[0])
+        self.assertIn(f"restoring it from {SAME_SECOND}", warnings[0])
 
     def test_normalized_case_collision_reports_conflicting_sources(self):
         self.write(NEW, "story/Activities/scene.txt", b"first")

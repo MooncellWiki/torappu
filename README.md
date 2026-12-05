@@ -134,7 +134,8 @@ File keys use lowercase paths relative to `story/` with the `.txt` suffix
 removed. If two inputs at the same timestamp normalize to the same key, their
 bytes must match, unless a newer timestamp already supplies that key. When the
 indexed input is gone, the published script supplies its bytes for this
-comparison. Changed scripts and then the index are written to temporary files,
+comparison. If the published script is gone too, the task logs a warning and
+restores it from the remaining inputs. Changed scripts and then the index are written to temporary files,
 flushed to disk and renamed into place, so readers never see a partial file.
 Linked scripts are replaced with files of their own. If a run is interrupted,
 rerun that resource version to finish its scripts. Existing version 1 indexes
