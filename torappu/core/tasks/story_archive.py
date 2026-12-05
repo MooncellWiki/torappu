@@ -6,7 +6,7 @@ from collections import defaultdict
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Annotated, BinaryIO, Literal
+from typing import Annotated, Literal
 from uuid import uuid4
 
 from pydantic import BaseModel, Field
@@ -58,14 +58,6 @@ def _timestamp(version: str) -> str:
     return match["timestamp"]
 
 
-def _write_durably(output: BinaryIO, content: bytes) -> None:
-    # Scripts must be on disk before the index that lists them replaces the
-    # old one, or a crash can leave the index ahead of the scripts.
-    output.write(content)
-    output.flush()
-    os.fsync(output.fileno())
-
-
 def _sync_directory(path: Path) -> None:
     # Make created or renamed entries durable. Windows cannot open a directory.
     if sys.platform == "win32":
@@ -77,22 +69,31 @@ def _sync_directory(path: Path) -> None:
         os.close(descriptor)
 
 
-def _write_script(path: Path, content: bytes) -> None:
-    with path.open("wb") as output:
-        _write_durably(output, content)
+def _replace_file(path: Path, content: bytes) -> None:
+    """Replace ``path`` so readers see either the old or the new file.
 
-
-def _write_index(path: Path, index: StoryIndex) -> None:
+    The caller syncs ``path.parent`` to make the rename durable.
+    """
     # Use the normal output umask so the service reading the shared volume can
     # serve these files. The temporary file is on the same filesystem as path.
     temporary = path.with_name(f".{uuid4().hex}.tmp")
     output = temporary.open("xb")
     try:
         with output:
-            _write_durably(output, (index.model_dump_json(indent=2) + "\n").encode())
+            output.write(content)
+            # Scripts must be on disk before the index that lists them, or a
+            # crash can leave the index ahead of the scripts.
+            output.flush()
+            os.fsync(output.fileno())
+        # A rename replaces a symbolic or hard link instead of writing
+        # through it, so the other names keep their contents.
         temporary.replace(path)
     finally:
         temporary.unlink(missing_ok=True)
+
+
+def _write_index(path: Path, index: StoryIndex) -> None:
+    _replace_file(path, (index.model_dump_json(indent=2) + "\n").encode())
     _sync_directory(path.parent)
 
 
@@ -173,16 +174,17 @@ def _publish_scripts(story: Path, sources: dict[str, StorySource]) -> None:
 
         target = directory / relative.name
         content = source.path.read_bytes()
-        if _is_own_file(target):
-            if target.stat().st_size == len(content) and target.read_bytes() == content:
-                continue
-        else:
-            # A symbolic or hard link may share its bytes with a version
-            # directory, which GameData rewrites in place. Give the archive
-            # its own file even when the bytes currently match.
-            target.unlink(missing_ok=True)
-            changed.add(directory)
-        _write_script(target, content)
+        # A symbolic or hard link may share its bytes with a version
+        # directory, which GameData rewrites in place. Give the archive its
+        # own file even when the bytes currently match.
+        if (
+            _is_own_file(target)
+            and target.stat().st_size == len(content)
+            and target.read_bytes() == content
+        ):
+            continue
+        _replace_file(target, content)
+        changed.add(directory)
 
     for directory in changed:
         _sync_directory(directory)

@@ -134,11 +134,11 @@ File keys use lowercase paths relative to `story/` with the `.txt` suffix
 removed. If two inputs at the same timestamp normalize to the same key, their
 bytes must match, unless a newer timestamp already supplies that key. When the
 indexed input is gone, the published script supplies its bytes for this
-comparison. One archive job writes changed scripts in place and flushes them to
-disk, then atomically replaces the index. Linked scripts are replaced with
-files of their own. Readers can see a partial script during a write. If a run
-is interrupted, rerun that resource version to finish its scripts. Existing
-version 1 indexes are upgraded to version 2 on the next run.
+comparison. Changed scripts and then the index are written to temporary files,
+flushed to disk and renamed into place, so readers never see a partial file.
+Linked scripts are replaced with files of their own. If a run is interrupted,
+rerun that resource version to finish its scripts. Existing version 1 indexes
+are upgraded to version 2 on the next run.
 
 ### Docker Usage
 

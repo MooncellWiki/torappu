@@ -126,14 +126,10 @@ class StoryArchiveTests(unittest.TestCase):
         self.write(NEW, "story/scene.txt", b"new")
         update_story_archive(self.gamedata, NEW)
         existing = self.index.read_bytes()
-        with (
-            patch.object(story_archive_module, "_write_script") as write_script,
-            patch.object(Path, "replace") as replace_index,
-        ):
+        with patch.object(story_archive_module, "_replace_file") as replace_file:
             update_story_archive(self.gamedata)
             update_story_archive(self.gamedata, NEW)
-        write_script.assert_not_called()
-        replace_index.assert_not_called()
+        replace_file.assert_not_called()
         self.assertEqual(self.index.read_bytes(), existing)
 
     def test_updating_linked_scripts_preserves_the_original_files(self):
@@ -287,9 +283,12 @@ class StoryArchiveTests(unittest.TestCase):
         self.write(NEW, "story/scene.txt", b"new")
         self.write(NEW, "story/added.txt", b"added")
 
+        replace = Path.replace
+
         def fail_index_replace(source: Path, target: Path) -> Path:
-            self.assertEqual(target, self.index)
-            raise OSError("index write failed")
+            if target == self.index:
+                raise OSError("index write failed")
+            return replace(source, target)
 
         with (
             patch.object(
@@ -311,29 +310,29 @@ class StoryArchiveTests(unittest.TestCase):
             {"added": {"res_version": NEW}, "scene": {"res_version": NEW}},
         )
 
-    def test_interrupted_script_write_is_retried_before_publishing_index(self):
+    def test_interrupted_script_write_keeps_the_previous_script(self):
         self.write(OLD, "story/scene.txt", b"old")
         update_story_archive(self.gamedata, OLD)
         before = self.index.read_bytes()
         self.write(NEW, "story/scene.txt", b"complete")
         script = self.story / "scene.txt"
-        write_script = story_archive_module._write_script
+        replace = Path.replace
 
-        def interrupt_write(path: Path, content: bytes) -> None:
-            self.assertEqual(path, script)
-            write_script(path, content[:2])
-            raise OSError("script write interrupted")
+        def interrupt_replace(source: Path, target: Path) -> Path:
+            if target == script:
+                self.assertEqual(source.read_bytes(), b"complete")
+                raise OSError("script write interrupted")
+            return replace(source, target)
 
         with (
-            patch.object(
-                story_archive_module, "_write_script", side_effect=interrupt_write
-            ),
+            patch.object(Path, "replace", autospec=True, side_effect=interrupt_replace),
             self.assertRaisesRegex(OSError, "script write interrupted"),
         ):
             update_story_archive(self.gamedata, NEW)
 
         self.assertEqual(self.index.read_bytes(), before)
-        self.assertEqual(script.read_bytes(), b"co")
+        self.assertEqual(script.read_bytes(), b"old")
+        self.assertEqual(list(self.story.parent.rglob("*.tmp")), [])
         update_story_archive(self.gamedata)
         self.assertEqual(script.read_bytes(), b"complete")
         self.assertEqual(
@@ -373,13 +372,8 @@ class StoryArchiveTests(unittest.TestCase):
     def test_scripts_reach_the_disk_before_the_index(self):
         self.write(NEW, "story/act/scene.txt", b"new")
         events: list[tuple[str, Path]] = []
-        write_script = story_archive_module._write_script
         sync_directory = story_archive_module._sync_directory
         replace = Path.replace
-
-        def record_script(path: Path, content: bytes) -> None:
-            events.append(("script", path))
-            write_script(path, content)
 
         def record_sync(path: Path) -> None:
             events.append(("sync", path))
@@ -391,9 +385,6 @@ class StoryArchiveTests(unittest.TestCase):
 
         with (
             patch.object(
-                story_archive_module, "_write_script", side_effect=record_script
-            ),
-            patch.object(
                 story_archive_module, "_sync_directory", side_effect=record_sync
             ),
             patch.object(Path, "replace", autospec=True, side_effect=record_replace),
@@ -402,7 +393,7 @@ class StoryArchiveTests(unittest.TestCase):
 
         replaced = events.index(("replace", self.index))
         for before in [
-            ("script", self.story / "act/scene.txt"),
+            ("replace", self.story / "act/scene.txt"),
             ("sync", self.story / "act"),
             ("sync", self.story),
             ("sync", self.story.parent),
