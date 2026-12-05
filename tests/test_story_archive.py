@@ -1,5 +1,7 @@
 import json
+import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from shutil import rmtree
@@ -437,6 +439,31 @@ class StoryArchiveTests(unittest.TestCase):
 
         with self.assertRaisesRegex(ValueError, "invalid story archive index"):
             update_story_archive(self.gamedata)
+
+    @unittest.skipIf(sys.platform == "win32", "holds the lock with fcntl")
+    def test_concurrent_runs_wait_for_the_lock(self):
+        import fcntl
+
+        self.write(NEW, "story/scene.txt", b"new")
+        finished = threading.Event()
+
+        def run():
+            update_story_archive(self.gamedata)
+            finished.set()
+
+        worker = threading.Thread(target=run)
+        with (self.gamedata / ".story-archive.lock").open("ab") as lock:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+            worker.start()
+            self.assertFalse(finished.wait(0.2))
+            self.assertFalse(self.index.exists())
+        worker.join(5)
+
+        self.assertTrue(finished.is_set())
+        self.assertEqual(
+            json.loads(self.index.read_bytes())["files"],
+            {"scene": {"res_version": NEW}},
+        )
 
     def test_pipeline_task_uses_successful_gamedata(self):
         self.assertGreater(story_archive.priority, gamedata.priority)

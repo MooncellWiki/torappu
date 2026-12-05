@@ -4,6 +4,7 @@ import os
 import sys
 from collections import defaultdict
 from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Literal
@@ -95,6 +96,30 @@ def _replace_file(path: Path, content: bytes) -> None:
 def _write_index(path: Path, index: StoryIndex) -> None:
     _replace_file(path, (index.model_dump_json(indent=2) + "\n").encode())
     _sync_directory(path.parent)
+
+
+@contextmanager
+def _exclusive_lock(path: Path) -> Iterator[None]:
+    """Hold an exclusive lock on ``path`` while the block runs."""
+    with path.open("ab") as lock:
+        if sys.platform == "win32":
+            import msvcrt
+
+            lock.seek(0)
+            # Retries for about ten seconds, then raises.
+            msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+            try:
+                yield
+            finally:
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+
+            # Closing the file releases the lock, also when the process dies,
+            # so a crash never leaves a stale lock behind.
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+            yield
 
 
 def _raise_walk_error(error: OSError) -> None:
@@ -199,6 +224,13 @@ def update_story_archive(
     The just-decoded version can add missing scripts and repair its previously
     published bytes. A newer version that supplied the same path still wins.
     """
+    # Without the lock, overlapping runs can publish the scripts of one run
+    # under the index of the other.
+    with _exclusive_lock(gamedata_dir / ".story-archive.lock"):
+        _fold_versions(gamedata_dir, current_version)
+
+
+def _fold_versions(gamedata_dir: Path, current_version: str | None) -> None:
     archive = gamedata_dir / "all"
     _ensure_directory(archive)
     story = archive / "story"
