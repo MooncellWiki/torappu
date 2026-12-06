@@ -124,18 +124,31 @@ The `StoryArchive` task runs after `GameData` and folds decoded story scripts
 into `storage/asset/gamedata/all/story/`. The newest resource timestamp wins
 for each path. Scripts absent from newer versions stay in the archive.
 The task accepts historical directories without a ready marker and skips
-versions already folded on ordinary runs. Re-decoding a version lets the task
+versions already folded on ordinary runs. A directory without scripts is
+folded once it has a ready marker. Re-decoding a version lets the task
 add missing scripts and replace incomplete copies still attributed to that
 version. Scripts under `story/[uc]info/` are excluded.
+
+`GameData` creates `.gamedata-decoding` in a version directory before it
+decodes into it and removes the file after writing the ready marker. An earlier
+ready marker stays in place during a re-decode. The task skips a directory with
+`.gamedata-decoding` and logs a warning, so the partial output of a running or
+interrupted decode is neither folded nor used for repairs. The next successful
+`GameData` run of that version removes the file.
 
 `all/.index.json` records the folded versions and each script's `res_version`.
 File keys use lowercase paths relative to `story/` with the `.txt` suffix
 removed. If two inputs at the same timestamp normalize to the same key, their
-bytes must match. When the indexed input is gone, the published script supplies
-its bytes for this comparison. One archive job writes changed scripts in place,
-then atomically replaces the index. Readers can see a partial script during a
-write. If a run is interrupted, rerun that resource version to finish its scripts.
-Existing version 1 indexes are upgraded to version 2 on the next run.
+bytes must match, unless a newer timestamp already supplies that key. When the
+indexed input is gone, the published script supplies its bytes for this
+comparison. If the published script is gone too, the task logs a warning and
+restores it from the remaining inputs. Runs hold an exclusive lock on
+`gamedata/.story-archive.lock`, so overlapping runs wait for each other. Changed
+scripts and then the index are written to temporary files, flushed to disk and
+renamed into place, so readers never see a partial file. Linked scripts are
+replaced with files of their own. If a run is interrupted, rerun that resource
+version to finish its scripts. Existing version 1 indexes are upgraded to
+version 2 on the next run.
 
 ### Docker Usage
 

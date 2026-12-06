@@ -123,7 +123,11 @@ def run(
         logger.error(f"{len(failed)} task(s) failed: {', '.join(failed)}")
         sys.exit(1)
 
-    logger.info(f"Pipeline completed successfully for {client_version} {res_version}")
+    # run_pipeline returns without running anything when the version is unchanged.
+    if prev != version:
+        logger.info(
+            f"Pipeline completed successfully for {client_version} {res_version}"
+        )
 
 
 cli.add_command(lookup)

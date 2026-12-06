@@ -45,6 +45,12 @@ from torappu.models import GameDataReady
 
 from .base import task
 
+# Written into ``<res_version>/`` after every gamedata bundle of it was decoded.
+READY_MARKER = ".gamedata-ready.json"
+# Present in ``<res_version>/`` while a decode rewrites its outputs, and left
+# behind when that decode is interrupted, so the outputs may be partial.
+DECODING_MARKER = ".gamedata-decoding"
+
 
 class ConverterType(IntEnum):
     """``ConverterFactory.ConverterType`` values of the non-flatbuffer converters.
@@ -256,6 +262,10 @@ async def gamedata(client: Client, config: Config) -> None:
         }
     )
     paths = await amap(client.fetch_asset_bundle, bundles)
+    # The ready marker of an earlier decode stays in place while this one runs.
+    gamedata_dir.mkdir(parents=True, exist_ok=True)
+    decoding_path = gamedata_dir / DECODING_MARKER
+    decoding_path.touch()
     async with anyio.create_task_group() as tg:
         for path in paths:
             tg.start_soon(_unpack_bundle, path, gamedata_dir, config.fbs_dir)
@@ -265,9 +275,9 @@ async def gamedata(client: Client, config: Config) -> None:
         latest.unlink(True)
         latest.symlink_to(f"./{client.version.res_version}", True)
 
-    ready_path = gamedata_dir / ".gamedata-ready.json"
-    ready_path.parent.mkdir(parents=True, exist_ok=True)
+    ready_path = gamedata_dir / READY_MARKER
     ready_path.write_text(
         GameDataReady().model_dump_json(indent=2) + "\n",
         encoding="utf-8",
     )
+    decoding_path.unlink()
