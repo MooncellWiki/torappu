@@ -7,12 +7,13 @@ library never touches them.
 """
 
 import faulthandler
+import logging
 import sys
 
 import anyio
 import click
 
-from torappu import __version__
+from torappu import __version__, get_config
 from torappu.log import logger, setup_logging
 from torappu.lookup import lookup
 from torappu.models import Version
@@ -28,6 +29,50 @@ from torappu.models import Version
 )
 def cli() -> None:
     setup_logging()
+
+
+async def _run_pipeline(
+    version: Version, prev: Version | None, exclude: list[str], include: list[str]
+) -> list[str]:
+    import sentry_sdk
+    from sentry_sdk.integrations.asyncio import enable_asyncio_integration
+    from sentry_sdk.integrations.httpx2 import Httpx2Integration
+    from sentry_sdk.integrations.logging import LoggingIntegration
+    from sentry_sdk.integrations.loguru import LoguruIntegration
+
+    from torappu.core import run_pipeline
+
+    config = get_config()
+    sentry_sdk.init(
+        dsn=config.sentry_dsn,
+        environment=config.environment,
+        traces_sample_rate=1.0,
+        attach_stacktrace=False,
+        integrations=[
+            LoguruIntegration(
+                level=None, event_level=logging.ERROR, breadcrumb_level=logging.INFO
+            ),
+            LoggingIntegration(
+                level=None, event_level=logging.ERROR, breadcrumb_level=logging.INFO
+            ),
+            Httpx2Integration(),
+        ],
+        data_collection={
+            "user_info": False,
+            "http_bodies": [],
+            "url_query_params": {"mode": "off"},
+            "stack_frame_variables": {"mode": "denylist"},
+        },
+    )
+    # Patch the event loop created for this invocation of the CLI.
+    enable_asyncio_integration()
+
+    logger.info(f"Remote version: {version!r}, Local version: {prev!r}")
+    with sentry_sdk.start_span(name="torappu.run") as span:
+        failed = await run_pipeline(version, prev, exclude, include)
+        if failed:
+            span.status = "error"
+        return failed
 
 
 @cli.command()
@@ -54,10 +99,6 @@ def run(
     Exits 1 if the client cannot be initialised or if any task raised; a failing
     task never stops the others.
     """
-    from torappu.core import init_sentry, run_pipeline
-
-    init_sentry()
-
     version = Version(res_version=res_version, client_version=client_version)
     prev = (
         Version(res_version=prev_res_version, client_version=prev_client_version)
@@ -65,11 +106,9 @@ def run(
         else None
     )
 
-    logger.info(f"Remote version: {version!r}, Local version: {prev!r}")
-
     try:
         failed = anyio.run(
-            run_pipeline,
+            _run_pipeline,
             version,
             prev,
             (exclude and exclude.split(",")) or [],
