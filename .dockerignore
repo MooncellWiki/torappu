@@ -11,6 +11,7 @@ tests/
 docker-compose.yml
 Dockerfile
 LICENSE
+docs/
 *.md
 # pyproject `readme` — uv_build needs it to install the project in the builder
 !README.md
