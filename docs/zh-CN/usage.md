@@ -58,6 +58,7 @@ storage/
     ├── gamedata/
     │   ├── <res_version>/      # 解码后的配置表、关卡、Lua、剧本等
     │   ├── latest -> <res>     # 指向最新解码版本的软链接（非 Windows）
+    │   ├── all/levels/         # 跨版本累积保留的最新关卡数据
     │   └── all/story/          # 跨版本累积保留的最新剧本正文
     └── raw/
         ├── itemDemand.json     # ItemDemand 输出
@@ -71,8 +72,8 @@ storage/
 | 优先级 | 任务名 |
 | --- | --- |
 | `0` | `GameData` |
-| `1` | `BuildSkill`, `BuildingBuffIcon`, `FurnitureIcon`, `FurniturePreview`, `FurnitureTheme`, `ItemDemand`, `Skill`, `StoryArchive` |
-| `2` | `CharSpine`, `EnemyIcon`, `EnemySpine`, `ItemIcon`, `RoguelikeTopicItempic` |
+| `1` | `BuildSkill`, `BuildingBuffIcon`, `FurnitureIcon`, `FurniturePreview`, `FurnitureTheme`, `ItemDemand`, `LevelArchive`, `Skill`, `StoryArchive`, `TileInfo` |
+| `2` | `CharSpine`, `EnemyIcon`, `EnemyPrefabData`, `EnemySpine`, `ItemIcon`, `RoguelikeTopicItempic` |
 | `3` | `Audio`, `CampLogo`, `CharArts`, `CharAvatar`, `CharIllustLayout`, `CharPortrait`, `EliteIcon`, `MixStory`, `PlayerAvatar`, `PotentialIcon`, `ProfessionIcon`, `ProfessionLargeIcon`, `RarityIcon`, `SkinKV`, `SpecializedIcon`, `SubProfessionIcon`, `UniEquipDirection`, `UniEquipExtraType`, `UniEquipImage`, `UniEquipImageSmall`, `UniEquipType` |
 | `4` | `Avg`, `MapPreview`, `MedalIcon` |
 | `5` | `MedalDIY`, `Video` |
