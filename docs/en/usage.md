@@ -58,6 +58,7 @@ storage/
     ├── gamedata/
     │   ├── <res_version>/      # Decoded tables, levels, Lua, and stories
     │   ├── latest -> <res>     # Symlink to the latest decoded version (non-Windows)
+    │   ├── all/levels/         # Latest level data accumulated across versions
     │   └── all/story/          # Latest story scripts accumulated across versions
     └── raw/
         ├── itemDemand.json     # Output of ItemDemand
@@ -71,8 +72,8 @@ Use these exact, case-sensitive names with `-i` / `-e`:
 | Priority | Tasks |
 | --- | --- |
 | `0` | `GameData` |
-| `1` | `BuildSkill`, `BuildingBuffIcon`, `FurnitureIcon`, `FurniturePreview`, `FurnitureTheme`, `ItemDemand`, `Skill`, `StoryArchive` |
-| `2` | `CharSpine`, `EnemyIcon`, `EnemySpine`, `ItemIcon`, `RoguelikeTopicItempic` |
+| `1` | `BuildSkill`, `BuildingBuffIcon`, `FurnitureIcon`, `FurniturePreview`, `FurnitureTheme`, `ItemDemand`, `LevelArchive`, `Skill`, `StoryArchive`, `TileInfo` |
+| `2` | `CharSpine`, `EnemyIcon`, `EnemyPrefabData`, `EnemySpine`, `ItemIcon`, `RoguelikeTopicItempic` |
 | `3` | `Audio`, `CampLogo`, `CharArts`, `CharAvatar`, `CharIllustLayout`, `CharPortrait`, `EliteIcon`, `MixStory`, `PlayerAvatar`, `PotentialIcon`, `ProfessionIcon`, `ProfessionLargeIcon`, `RarityIcon`, `SkinKV`, `SpecializedIcon`, `SubProfessionIcon`, `UniEquipDirection`, `UniEquipExtraType`, `UniEquipImage`, `UniEquipImageSmall`, `UniEquipType` |
 | `4` | `Avg`, `MapPreview`, `MedalIcon` |
 | `5` | `MedalDIY`, `Video` |
