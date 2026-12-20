@@ -89,7 +89,7 @@
     "sandbox_2_xb2amy": "SP-2"
   },
   "chapters": [
-    {"id": "main-sp", "category": "special", "name": "主线特殊剧情", "code": "SP", "entries": [
+    {"id": "main-sp", "category": "special", "name": "主线", "entries": [
       {"name": "隐藏剧情", "page": "隐藏剧情/剧情", "path": "obt/guide/beg/1b_guide_1to2"},
       {"name": "采购中心", "page": "采购中心/剧情", "path": "obt/guide/shop/0_main_and_extraqc"},
       {"name": "序曲", "code": "EP09", "page": "EP09/ENTRY", "path": "obt/main/level_main_9_chapter_recap"},
@@ -99,38 +99,38 @@
       {"name": "“她”", "label": "SIDE:ACCEPT", "code": "15-17", "page": "15-17 “她”/END/SP1", "path": "obt/main/level_main_15-15_end_variation01"},
       {"name": "“她”", "label": "SIDE:REJECT", "code": "15-17", "page": "15-17 “她”/END/SP2", "path": "obt/main/level_main_15-15_end_variation02"}
     ]},
-    {"id": "act-sp", "category": "special", "name": "活动特殊剧情", "code": "SP-01", "entries": [
+    {"id": "act-sp", "category": "special", "name": "活动", "entries": [
       {"name": "多维合作", "page": "多维合作/剧情", "path": "activities/act17d1/level_act17d1_entry"},
       {"name": "保全派驻", "page": "SL01/ENTRY", "path": "obt/legion/system_legion_01"},
       {"name": "卫戍协议", "page": "AC01/ENTRY", "path": "activities/act1vautochess/level_act1vautochess_entry"}
     ]},
-    {"id": "act5d1-sp", "category": "special", "name": "特殊·危机合约", "code": "SP-02", "entries": [
+    {"id": "act5d1-sp", "category": "special", "name": "危机合约", "entries": [
       {"name": "危机合约", "page": "危机合约/剧情", "path": "activities/act5d1/ui_act5d1_cc"},
       {"name": "荒芜行动 P1", "page": "荒芜行动/剧情1", "path": "obt/rune/ui_rune_overall_cc"},
       {"name": "荒芜行动 P2", "page": "荒芜行动/剧情2", "path": "obt/rune/rune_season_0_1/ui_rune_season_0_1_cc"}
     ]},
-    {"id": "act1lock-sp", "category": "special", "name": "特殊·荷谟伊智境", "code": "SP-03", "entries": [
+    {"id": "act1lock-sp", "category": "special", "name": "荷谟伊智境", "entries": [
       {"name": "固定开头AVG", "page": "CR-BEG/NBT", "path": "activities/act1lock/level_act1lock_entry"},
       {"name": "开头AVG", "page": "CR-ST1/NBT", "path": "activities/act1lock/level_act1lock_st01"},
       {"name": "结尾AVG", "page": "CR-ST2/NBT", "path": "activities/act1lock/level_act1lock_st02"}
     ]},
-    {"id": "act13side-sp", "category": "special", "name": "特殊·长夜临光", "code": "SP-04", "entries": [
+    {"id": "act13side-sp", "category": "special", "name": "长夜临光", "entries": [
       {"name": "逃离", "page": "NL-HD-1/NBT", "path": "activities/act13side/level_act13side_hidden_st01"},
       {"name": "选择", "page": "NL-HD-2/NBT", "path": "activities/act13side/level_act13side_hidden_st02"},
       {"name": "路漫漫", "page": "NL-HD-3/NBT", "path": "activities/act13side/level_act13side_hidden_st03"}
     ]},
-    {"id": "act8d2", "category": "april", "name": "断罪者的挑战状", "code": "APF-2020", "entries": [
+    {"id": "act8d2", "category": "april", "name": "断罪者的挑战状", "entries": [
       {"name": "艺术之神", "page": "APF-2020/NBT", "path": "activities/act8d2/level_act8d2_entry"}
     ]},
-    {"id": "act17d7", "category": "april", "name": "泰拉 说唱之夜！", "code": "APF-2021", "entries": [
+    {"id": "act17d7", "category": "april", "name": "泰拉 说唱之夜！", "entries": [
       {"name": "嘻哈之王", "page": "APF-2021/NBT", "path": "activities/act17d7/level_act17d7_entry"},
       {"name": "LTTB Extraordinary rap battle!", "label": "行动后", "page": "LTTB Extraordinary rap battle!/END", "path": "activities/act17d7/level_act17d7_01_end"}
     ]},
-    {"id": "act3fun", "category": "april", "name": "狂弹要塞！罗德大兵集结", "code": "APF-2022", "entries": [
+    {"id": "act3fun", "category": "april", "name": "狂弹要塞！罗德大兵集结", "entries": [
       {"name": "狂弹要塞", "page": "APF-2022/NBT", "path": "activities/act3fun/level_act3fun_entry"},
       {"name": "没想到还有一关", "label": "行动后", "code": "BF-3", "page": "BF-3 没想到还有一关/END", "path": "activities/act3fun/level_act3fun_03_end"}
     ]},
-    {"id": "act4fun", "category": "april", "name": "主播U：全能系美少女", "code": "APF-2023", "entries": [
+    {"id": "act4fun", "category": "april", "name": "主播U：全能系美少女", "entries": [
       {"name": "新星主播", "page": "APF-2023/NBT", "path": "activities/act4fun/level_act4fun_entry"},
       {"name": "再也没有什么能阻止她了", "page": "UO-END-1/NBT", "path": "activities/act4fun/level_act4fun_01_end"},
       {"name": "警惕新型金融诈骗", "page": "UO-END-2/NBT", "path": "activities/act4fun/level_act4fun_02_end"},
@@ -140,14 +140,14 @@
       {"name": "敬请收看：爱、主播&单推人", "page": "UO-END-6/NBT", "path": "activities/act4fun/level_act4fun_06_end"},
       {"name": "“就那样吧”", "page": "UO-END-7/NBT", "path": "activities/act4fun/level_act4fun_07_end"}
     ]},
-    {"id": "act5fun", "category": "april", "name": "好得不能再好了！泰拉投资大师课", "code": "APF-2024", "entries": [
+    {"id": "act5fun", "category": "april", "name": "好得不能再好了！泰拉投资大师课", "entries": [
       {"name": "金牌讲师", "page": "APF-2024/NBT", "path": "activities/act5fun/level_act5fun_entry"},
       {"name": "水中捞月", "label": "行动后", "code": "IM-1", "page": "IM-1 水中捞月/END", "path": "activities/act5fun/level_act5fun_01_end"}
     ]},
-    {"id": "act6fun", "category": "april", "name": "ARKnoNIGHTS", "code": "APF-2025", "entries": [
+    {"id": "act6fun", "category": "april", "name": "ARKnoNIGHTS", "entries": [
       {"name": "意外的救援", "page": "APF-2025/NBT", "path": "activities/act6fun/level_act6fun_entry"}
     ]},
-    {"id": "act7fun", "category": "april", "name": "Rhodes Island Epic 黑色博士坠落", "code": "APF-2026", "entries": [
+    {"id": "act7fun", "category": "april", "name": "Rhodes Island Epic 黑色博士坠落", "entries": [
       {"name": "摧毁他们，不择手段", "page": "APF-2026/NBT", "path": "activities/act7fun/level_act7fun_entry"},
       {"name": "活动手指", "label": "行动后", "code": "RE-1", "page": "RE-1 活动手指/END", "path": "activities/act7fun/level_act7fun_01_end"},
       {"name": "正式开打", "label": "行动后", "code": "RE-2", "page": "RE-2 正式开打/END", "path": "activities/act7fun/level_act7fun_02_end"},
@@ -156,13 +156,13 @@
       {"name": "渐入佳境", "label": "行动后", "code": "RE-5", "page": "RE-5 渐入佳境/END", "path": "activities/act7fun/level_act7fun_05_end"},
       {"name": "最终考核", "label": "行动后", "code": "RE-6", "page": "RE-6 最终考核/END", "path": "activities/act7fun/level_act7fun_06_end"}
     ]},
-    {"id": "act12d6", "category": "roguelike", "name": "刻俄柏的灰蕈迷境", "code": "RO", "entries": [
+    {"id": "act12d6", "category": "roguelike", "name": "刻俄柏的灰蕈迷境", "entries": [
       {"name": "序章", "page": "RO-BEG/NBT", "path": "activities/act12d6/level_act12d6_entry"},
       {"name": "迷尘幻梦", "page": "RO-END-1/NBT", "path": "activities/act12d6/level_act12d6_ending_1"},
       {"name": "茫然行者", "page": "RO-END-2/NBT", "path": "activities/act12d6/level_act12d6_ending_2"},
       {"name": "归于荒野", "page": "RO-END-3/NBT", "path": "activities/act12d6/level_act12d6_ending_3"}
     ]},
-    {"id": "act1sandbox", "category": "sandbox", "name": "沙中之火", "code": "RA", "entries": [
+    {"id": "act1sandbox", "category": "sandbox", "name": "沙中之火", "entries": [
       {"name": "沙中之火", "page": "RA/ENTRY", "path": "activities/act1sandbox/level_act1sandbox_entry"},
       {"name": "结局1", "page": "RA-END-1/NBT", "path": "activities/act1sandbox/level_act1sandbox_ending_1"},
       {"name": "结局2", "page": "RA-END-2/NBT", "path": "activities/act1sandbox/level_act1sandbox_ending_2"},
