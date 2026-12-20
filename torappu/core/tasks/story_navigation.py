@@ -259,8 +259,6 @@ def build_navigation(
     chapters.extend(_sandbox_chapters(sandbox, rules))
     order = get_args(Category)
     chapters.sort(key=lambda c: order.index(c.category))
-    if missing := set(order) - {c.category for c in chapters}:
-        raise ValueError(f"Missing story categories: {missing}")
     seen: set[str] = set()
     pages: set[str] = set()
     for chapter in chapters:
