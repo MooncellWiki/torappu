@@ -61,6 +61,7 @@ storage/
     │   ├── all/levels/         # Latest level data accumulated across versions
     │   └── all/story/          # Latest story scripts accumulated across versions
     └── raw/
+        ├── story_navigation/index.json  # PRTS story navigation
         ├── itemDemand.json     # Output of ItemDemand
         └── <subdir>/           # Extracted images, audio, video, Spine, etc.
 ```
@@ -72,7 +73,7 @@ Use these exact, case-sensitive names with `-i` / `-e`:
 | Priority | Tasks |
 | --- | --- |
 | `0` | `GameData` |
-| `1` | `BuildSkill`, `BuildingBuffIcon`, `FurnitureIcon`, `FurniturePreview`, `FurnitureTheme`, `ItemDemand`, `LevelArchive`, `Skill`, `StoryArchive`, `TileInfo` |
+| `1` | `BuildSkill`, `BuildingBuffIcon`, `FurnitureIcon`, `FurniturePreview`, `FurnitureTheme`, `ItemDemand`, `LevelArchive`, `Skill`, `StoryArchive`, `StoryNavigation`, `TileInfo` |
 | `2` | `CharSpine`, `EnemyIcon`, `EnemyPrefabData`, `EnemySpine`, `ItemIcon`, `RoguelikeTopicItempic`, `TrapInfo` |
 | `3` | `Audio`, `CampLogo`, `CharArts`, `CharAvatar`, `CharIllustLayout`, `CharPortrait`, `EliteIcon`, `MixStory`, `PlayerAvatar`, `PotentialIcon`, `ProfessionIcon`, `ProfessionLargeIcon`, `RarityIcon`, `SkinKV`, `SpecializedIcon`, `SubProfessionIcon`, `UniEquipDirection`, `UniEquipExtraType`, `UniEquipImage`, `UniEquipImageSmall`, `UniEquipType` |
 | `4` | `Avg`, `MapPreview`, `MedalIcon` |

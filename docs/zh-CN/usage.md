@@ -61,6 +61,7 @@ storage/
     │   ├── all/levels/         # 跨版本累积保留的最新关卡数据
     │   └── all/story/          # 跨版本累积保留的最新剧本正文
     └── raw/
+        ├── story_navigation/index.json  # PRTS 剧情导航
         ├── itemDemand.json     # ItemDemand 输出
         └── <subdir>/           # 各类图片、音频、视频、Spine 等解包产物
 ```
@@ -72,7 +73,7 @@ storage/
 | 优先级 | 任务名 |
 | --- | --- |
 | `0` | `GameData` |
-| `1` | `BuildSkill`, `BuildingBuffIcon`, `FurnitureIcon`, `FurniturePreview`, `FurnitureTheme`, `ItemDemand`, `LevelArchive`, `Skill`, `StoryArchive`, `TileInfo` |
+| `1` | `BuildSkill`, `BuildingBuffIcon`, `FurnitureIcon`, `FurniturePreview`, `FurnitureTheme`, `ItemDemand`, `LevelArchive`, `Skill`, `StoryArchive`, `StoryNavigation`, `TileInfo` |
 | `2` | `CharSpine`, `EnemyIcon`, `EnemyPrefabData`, `EnemySpine`, `ItemIcon`, `RoguelikeTopicItempic`, `TrapInfo` |
 | `3` | `Audio`, `CampLogo`, `CharArts`, `CharAvatar`, `CharIllustLayout`, `CharPortrait`, `EliteIcon`, `MixStory`, `PlayerAvatar`, `PotentialIcon`, `ProfessionIcon`, `ProfessionLargeIcon`, `RarityIcon`, `SkinKV`, `SpecializedIcon`, `SubProfessionIcon`, `UniEquipDirection`, `UniEquipExtraType`, `UniEquipImage`, `UniEquipImageSmall`, `UniEquipType` |
 | `4` | `Avg`, `MapPreview`, `MedalIcon` |

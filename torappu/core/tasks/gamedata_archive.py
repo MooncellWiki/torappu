@@ -1,9 +1,7 @@
 """Shared cumulative archive logic for gamedata subtrees (story scripts, levels)."""
 
-import sys
 from collections import defaultdict
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Literal
@@ -11,8 +9,8 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field
 
 from torappu.core.di import Depends
-from torappu.core.utils.fs import replace_file, sync_directory
-from torappu.core.utils.path import RES_VERSION_PATTERN
+from torappu.core.utils.fs import exclusive_lock, replace_file, sync_directory
+from torappu.core.utils.path import RES_VERSION_PATTERN, resource_timestamp
 from torappu.log import logger
 
 from .base import TaskContext, UpstreamFailed
@@ -75,40 +73,9 @@ def _read_index(path: Path, spec: ArchiveSpec) -> ArchiveIndex | None:
         raise ValueError(f"invalid {spec.label} archive index {path}: {exc}") from exc
 
 
-def _timestamp(version: str) -> str:
-    match = RES_VERSION_PATTERN.fullmatch(version)
-    if match is None:
-        raise ValueError(f"invalid resource version {version!r}")
-    return match["timestamp"]
-
-
 def _write_index(path: Path, index: ArchiveIndex) -> None:
     replace_file(path, (index.model_dump_json(indent=2) + "\n").encode())
     sync_directory(path.parent)
-
-
-@contextmanager
-def _exclusive_lock(path: Path) -> Iterator[None]:
-    """Hold an exclusive lock on ``path`` while the block runs."""
-    with path.open("ab") as lock:
-        if sys.platform == "win32":
-            import msvcrt
-
-            lock.seek(0)
-            # Retries for about ten seconds, then raises.
-            msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
-            try:
-                yield
-            finally:
-                lock.seek(0)
-                msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
-        else:
-            import fcntl
-
-            # Closing the file releases the lock, also when the process dies,
-            # so a crash never leaves a stale lock behind.
-            fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
-            yield
 
 
 def _sources_at_timestamp(
@@ -205,7 +172,7 @@ def update_gamedata_archive(
     """
     # Without the lock, overlapping runs can publish the files of one run
     # under the index of the other.
-    with _exclusive_lock(gamedata_dir / spec.lock_name):
+    with exclusive_lock(gamedata_dir / spec.lock_name):
         _fold_versions(gamedata_dir, spec, current_version)
 
 
@@ -253,7 +220,9 @@ def _fold_versions(
             if not any(source.version in pending for source in candidates):
                 continue
             previous = files.get(key)
-            previous_timestamp = _timestamp(previous.res_version) if previous else None
+            previous_timestamp = (
+                resource_timestamp(previous.res_version) if previous else None
+            )
             # A newer timestamp supplies this path, so these inputs are never
             # published and need not agree with each other.
             if previous_timestamp is not None and previous_timestamp > timestamp:
