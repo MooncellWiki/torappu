@@ -41,8 +41,6 @@ TOKEN_PREFAB_ASSET_PREFIX = "battle/prefabs/[uc]tokens/"
 TOKEN_PREFAB_PREFIX = f"dyn/{TOKEN_PREFAB_ASSET_PREFIX}"
 TRAPS_FILE = "traps.json"
 
-TRANSFORM_TYPES = frozenset({"Transform", "RectTransform"})
-
 BoxKind = Literal["gold", "norm", "rare", "bad", "tool"]
 
 ROGUELIKE_BOX_FIELDS: tuple[tuple[str, BoxKind], ...] = (
@@ -78,23 +76,46 @@ def _clean_int(value: object, field: str, container: str) -> int:
     return value
 
 
-def _walk_token_modes(go: GameObject, out: list[dict[str, Any]]) -> None:
-    for comp_pptr in go.m_Components:
-        if comp_pptr.type.name == "MonoBehaviour":
-            tree = comp_pptr.deref().read_typetree()
-            if (
-                isinstance(tree, dict)
-                and "_tileOptions" in tree
-                and "_keepCurrentPassableMask" in tree
-            ):
-                out.append(tree)
-        elif comp_pptr.type.name in TRANSFORM_TYPES:
-            transform = comp_pptr.deref_parse_as_object()
-            for child_pptr in getattr(transform, "m_Children", []):
-                child_transform = child_pptr.deref_parse_as_object()
-                child_go = child_transform.m_GameObject.deref_parse_as_object()
-                if isinstance(child_go, GameObject):
-                    _walk_token_modes(child_go, out)
+def _resolve_token_modes(
+    root_tree: dict[str, Any], assets_file: Any, container: str
+) -> list[dict[str, Any]]:
+    raw_modes = root_tree.get("_modes")
+    if not isinstance(raw_modes, list):
+        raise ValueError(f"token prefab {container!r} is missing _modes list")
+
+    modes: list[dict[str, Any]] = []
+    seen_pids: set[int] = set()
+    for index, raw_ref in enumerate(raw_modes):
+        if not isinstance(raw_ref, dict):
+            raise ValueError(
+                f"invalid _modes[{index}] entry {raw_ref!r} in {container!r}"
+            )
+        pid = raw_ref.get("m_PathID")
+        file_id = raw_ref.get("m_FileID", 0)
+        if not isinstance(pid, int) or not isinstance(file_id, int):
+            raise ValueError(
+                f"invalid _modes[{index}] PPtr {raw_ref!r} in {container!r}"
+            )
+        if pid == 0 or pid in seen_pids:
+            continue
+        if file_id != 0:
+            raise ValueError(
+                f"external _modes[{index}] PPtr {raw_ref!r} in {container!r}"
+            )
+        seen_pids.add(pid)
+        reader = assets_file.objects.get(pid)
+        if reader is None:
+            raise ValueError(
+                f"dangling _modes[{index}] m_PathID={pid} in {container!r}"
+            )
+        mode_tree = reader.read_typetree()
+        if not isinstance(mode_tree, dict):
+            raise ValueError(
+                f"_modes[{index}] m_PathID={pid} is not a MonoBehaviour "
+                f"in {container!r}"
+            )
+        modes.append(mode_tree)
+    return modes
 
 
 def _mode_affects_path(tree: dict[str, Any], container: str) -> bool:
@@ -104,8 +125,9 @@ def _mode_affects_path(tree: dict[str, Any], container: str) -> bool:
     for field in ("overrideObstacleLikeMoveCost", "passableMask"):
         if field not in tile_options:
             raise ValueError(f"missing _tileOptions.{field} in {container!r}")
-    if "_rewriteTileHeightType" not in tree:
-        raise ValueError(f"missing _rewriteTileHeightType in {container!r}")
+    for field in ("_keepCurrentPassableMask", "_rewriteTileHeightType"):
+        if field not in tree:
+            raise ValueError(f"missing {field} in {container!r}")
 
     override_obstacle = _clean_bool(
         tile_options["overrideObstacleLikeMoveCost"],
@@ -137,14 +159,17 @@ def _mode_affects_path(tree: dict[str, Any], container: str) -> bool:
 def extract_token_affects_path(go: GameObject, container: str) -> bool:
     """Return True if ``go`` is a Token whose tile rewrite affects path/height."""
     root_tree: dict[str, Any] | None = None
+    root_assets_file: Any = None
     for comp_pptr in go.m_Components:
         if comp_pptr.type.name != "MonoBehaviour":
             continue
-        tree = comp_pptr.deref().read_typetree()
+        reader = comp_pptr.deref()
+        tree = reader.read_typetree()
         if isinstance(tree, dict) and "_rewriteTileOptions" in tree:
             if root_tree is not None:
                 raise ValueError(f"duplicate Token component in {container!r}")
             root_tree = tree
+            root_assets_file = reader.assets_file
 
     # Character-based summons under [uc]tokens/ are not Token subclasses and
     # cannot rewrite tile options.
@@ -157,13 +182,14 @@ def extract_token_affects_path(go: GameObject, container: str) -> bool:
     if not rewrite:
         return False
 
-    modes: list[dict[str, Any]] = []
-    _walk_token_modes(go, modes)
+    modes = _resolve_token_modes(root_tree, root_assets_file, container)
     if not modes:
         raise ValueError(
             f"token prefab {container!r} sets _rewriteTileOptions without TokenMode"
         )
-    return any(_mode_affects_path(mode, container) for mode in modes)
+    # Evaluate every referenced mode so schema anomalies in later modes are not hidden.
+    results = [_mode_affects_path(mode, container) for mode in modes]
+    return any(results)
 
 
 def unpack_env(env: UnityPy.Environment) -> tuple[set[str], set[str]]:
@@ -204,12 +230,16 @@ def extract_avatars(
     asset_to_bundle: dict[str, str],
     character_keys: set[str],
 ) -> set[str]:
-    """Return ``character_table`` keys that have an ``arts/charavatars/`` asset."""
+    """Return ``character_table`` keys that have an ``arts/charavatars/`` asset.
+
+    ``CharAvatar`` flattens nested textures such as ``arts/charavatars/elite/``
+    by ``Texture2D.m_Name``, so match on the asset basename.
+    """
     avatars: set[str] = set()
     for asset in asset_to_bundle:
         if not asset.startswith(AVATAR_ASSET_PREFIX):
             continue
-        key = asset.removeprefix(AVATAR_ASSET_PREFIX)
+        key = asset.rsplit("/", 1)[-1]
         if key in character_keys:
             avatars.add(key)
     return avatars
@@ -250,6 +280,7 @@ def merge_and_write(
     character_keys: set[str],
     avatars: set[str],
     boxes: dict[str, BoxKind],
+    current_prefab_keys: set[str],
     seen_prefabs: set[str],
     path_affecting: set[str],
 ) -> None:
@@ -261,9 +292,12 @@ def merge_and_write(
     for key in sorted(all_keys):
         prev = existing.get(key, DEFAULT_ENTRY)
         avatar = key in avatars if key in character_keys else prev.avatar
-        affects_path = (
-            key in path_affecting if key in seen_prefabs else prev.affectsPath
-        )
+        if key in seen_prefabs:
+            affects_path = key in path_affecting
+        elif key in character_keys and key not in current_prefab_keys:
+            affects_path = False
+        else:
+            affects_path = prev.affectsPath
         if key in boxes:
             box: BoxKind | None = boxes[key]
         elif key in character_keys:
@@ -308,12 +342,29 @@ async def trap_info(
     character_keys = set(character_table)
     avatars = extract_avatars(client.asset_to_bundle, character_keys)
     boxes = extract_roguelike_boxes(roguelike_table)
+    current_prefab_keys = {
+        asset.removeprefix(TOKEN_PREFAB_ASSET_PREFIX).lower()
+        for asset in client.asset_to_bundle
+        if asset.startswith(TOKEN_PREFAB_ASSET_PREFIX)
+    }
 
     seen_prefabs: set[str] = set()
     path_affecting: set[str] = set()
     if bundles:
+        expected_keys = {
+            asset.removeprefix(TOKEN_PREFAB_ASSET_PREFIX).lower()
+            for asset, bundle in client.asset_to_bundle.items()
+            if bundle in bundles and asset.startswith(TOKEN_PREFAB_ASSET_PREFIX)
+        }
         paths = await client.fetch_asset_bundles(list(bundles))
         seen_prefabs, path_affecting = await unpack_bundles([path for _, path in paths])
+        missing = expected_keys - seen_prefabs
+        if missing:
+            sample = ", ".join(sorted(missing)[:5])
+            raise ValueError(
+                f"missing {len(missing)} expected token prefab(s) from unpacked "
+                f"bundles (e.g. {sample})"
+            )
 
     output_dir.mkdir(parents=True, exist_ok=True)
     await run_sync(merge_and_write)(
@@ -321,6 +372,7 @@ async def trap_info(
         character_keys,
         avatars,
         boxes,
+        current_prefab_keys,
         seen_prefabs,
         path_affecting,
     )
