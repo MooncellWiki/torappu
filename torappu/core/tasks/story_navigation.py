@@ -55,7 +55,7 @@ class Chapter(BaseModel):
     id: str
     category: Category
     name: str
-    code: str
+    code: str = ""
     items: list[Item] = Field(default_factory=list)
 
     def add(
@@ -185,12 +185,12 @@ def _roguelike_chapters(
     for topic in sorted(rogue["topics"].values(), key=lambda t: t["sort"]):
         topic_id = topic["id"]
         number = topic_id.removeprefix("rogue_")
-        code = f"RO{number}"
-        chapter = Chapter(
-            id=topic_id, category="roguelike", name=topic["name"], code=code
-        )
+        page_prefix = f"RO{number}"
+        chapter = Chapter(id=topic_id, category="roguelike", name=topic["name"])
         chapter.add(
-            name="序章", page=f"{code}-BEG/NBT", path=intros[f"{topic_id}_ro_entry"]
+            name="序章",
+            page=f"{page_prefix}-BEG/NBT",
+            path=intros[f"{topic_id}_ro_entry"],
         )
         # Crimson Solitaire's archive does not carry the ending scripts.
         if topic_id == "rogue_1":
@@ -206,7 +206,7 @@ def _roguelike_chapters(
                     continue
                 chapter.add(
                     name=ending["title"],
-                    page=f"{code}-END-{match[1]}/NBT",
+                    page=f"{page_prefix}-END-{match[1]}/NBT",
                     path=ending["avgId"],
                 )
         yield chapter
@@ -215,23 +215,21 @@ def _roguelike_chapters(
 def _sandbox_chapters(sandbox: Table, rules: Table) -> Iterator[Chapter]:
     for topic in sorted(sandbox["basicInfo"].values(), key=lambda t: t["sortId"]):
         topic_id = topic["topicId"]
-        code = "RA" + topic_id.removeprefix("sandbox_")
-        chapter = Chapter(
-            id=topic_id, category="sandbox", name=topic["topicName"], code=code
-        )
+        page_prefix = "RA" + topic_id.removeprefix("sandbox_")
+        chapter = Chapter(id=topic_id, category="sandbox", name=topic["topicName"])
         detail = sandbox["detail"][topic["topicTemplate"]][topic_id]
         for quest in detail["archiveQuestData"].values():
             for avg in quest["avgDataList"] or ():
                 path = avg["avgId"].lower().removesuffix(".txt")
                 stem = path.rsplit("/", 1)[-1]
                 if stem == f"{topic_id}_entry":
-                    page = f"{code}/ENTRY"
+                    page = f"{page_prefix}/ENTRY"
                 elif m := re.fullmatch(rf"{topic_id}_ending_(\d+)", stem):
-                    page = f"{code}-END-{m[1]}/NBT"
+                    page = f"{page_prefix}-END-{m[1]}/NBT"
                 elif m := re.fullmatch(rf"{topic_id}_(\d+)", stem):
-                    page = f"{code}-ST{m[1]}/NBT"
+                    page = f"{page_prefix}-ST{m[1]}/NBT"
                 elif special := rules["sandboxSpecial"].get(stem):
-                    page = f"{code}-{special}/NBT"
+                    page = f"{page_prefix}-{special}/NBT"
                 else:
                     raise ValueError(f"Missing PRTS page rule for {path}")
                 chapter.add(name=avg["avgName"], page=page, path=path)
