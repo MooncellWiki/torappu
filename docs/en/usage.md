@@ -78,37 +78,3 @@ Use these exact, case-sensitive names with `-i` / `-e`:
 | `3` | `Audio`, `CampLogo`, `CharArts`, `CharAvatar`, `CharIllustLayout`, `CharPortrait`, `EliteIcon`, `MixStory`, `PlayerAvatar`, `PotentialIcon`, `ProfessionIcon`, `ProfessionLargeIcon`, `RarityIcon`, `SkinKV`, `SpecializedIcon`, `SubProfessionIcon`, `UniEquipDirection`, `UniEquipExtraType`, `UniEquipImage`, `UniEquipImageSmall`, `UniEquipType` |
 | `4` | `Avg`, `MapPreview`, `MedalIcon` |
 | `5` | `MedalDIY`, `Video` |
-
-## PRTS story navigation
-
-After `GameData`, `StoryNavigation` writes a single file served at
-`/assets/story_navigation/index.json`. To rebuild from already decoded tables,
-run `torappu run <CLIENT_VERSION> <RES_VERSION> -i StoryNavigation`.
-
-The root contains `version` (schema 1), `resVersion` and ordered `chapters`.
-Each chapter has `id`, `category`, `name`, `code` and `items`. An item groups the
-parts of a stage or holds one standalone story. For example, TW-1 has two parts.
-
-```json
-{
-  "code": "TW-1",
-  "name": "缄默不言",
-  "parts": [
-    {"label": "行动前", "page": "TW-1 缄默不言/BEG", "path": "activities/act11d0/level_act11d0_01_beg"},
-    {"label": "行动后", "page": "TW-1 缄默不言/END", "path": "activities/act11d0/level_act11d0_01_end"}
-  ]
-}
-```
-
-Categories in order are `main`, `sidestory`, `vignette`, `roguelike`, `sandbox`,
-`april` and `special`. Main chapters use episode order, events use first opening
-time, and items follow their first appearance in the review or archive.
-`page` is the PRTS title. `path` is the lowercase script key relative to
-`story/` without `.txt`. Historical scripts can be absent from the current game.
-
-The task derives titles offline using the conventions in
-[Ptilopsis_Bot](https://github.com/MooncellWiki/Ptilopsis_Bot/tree/33e16775b1a0dfb6c00fdbeb942f9eecbae3c424/ptilopsis/jobs).
-Maintain exceptions, hidden entries, April events and legacy chapters in
-[`story_navigation.json`](../../torappu/core/tasks/story_navigation.json).
-An older build cannot replace a newer index. If a page disappears, publication
-fails and keeps the previous index. Check the rules for missing or renamed pages.
