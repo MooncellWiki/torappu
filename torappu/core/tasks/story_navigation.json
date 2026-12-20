@@ -62,9 +62,6 @@
       "avgTag": "行动后"
     }
   ],
-  "hidden": [
-    "obt/roguelike/ro6/level_rogue6_ending_5"
-  ],
   "rogue1Endings": [
     {
       "name": "舞会终场",

@@ -204,13 +204,11 @@ def _roguelike_chapters(
                 )
                 if not match or not ending["hasAvg"]:
                     continue
-                path = ending["avgId"].lower().removesuffix(".txt")
-                if path not in rules["hidden"]:
-                    chapter.add(
-                        name=ending["title"],
-                        page=f"{code}-END-{match[1]}/NBT",
-                        path=path,
-                    )
+                chapter.add(
+                    name=ending["title"],
+                    page=f"{code}-END-{match[1]}/NBT",
+                    path=ending["avgId"],
+                )
         yield chapter
 
 
