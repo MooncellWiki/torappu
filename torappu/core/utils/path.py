@@ -6,5 +6,12 @@ RES_VERSION_PATTERN = re.compile(
 )
 
 
+def resource_timestamp(version: str) -> str:
+    match = RES_VERSION_PATTERN.fullmatch(version)
+    if match is None:
+        raise ValueError(f"invalid resource version {version!r}")
+    return match["timestamp"]
+
+
 def hg_normalize_url(path: str) -> str:
     return path.replace("\\", "/").replace("/", "_").replace("#", "__")
