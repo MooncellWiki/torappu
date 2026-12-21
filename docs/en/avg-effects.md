@@ -3,8 +3,12 @@
 English | [简体中文](../zh-CN/avg-effects.md) · [CLI and tasks](usage.md)
 
 ```bash
-# Export effect archives and their standalone index
+# Export all effect archives
 torappu run <CLIENT_VERSION> <RES_VERSION> -i AvgEffects
+
+# Update archives using AssetBundle changes between two releases
+torappu run <CLIENT_VERSION> <RES_VERSION> -i AvgEffects \
+  -c <PREV_CLIENT_VERSION> -r <PREV_RES_VERSION>
 
 # Also refresh story images and avg/metadata.json
 torappu run <CLIENT_VERSION> <RES_VERSION> -i AvgEffects,Avg
@@ -16,7 +20,7 @@ torappu run <CLIENT_VERSION> <RES_VERSION> -i AvgEffects,Avg
 
 1. Expand script variables using their original spelling in `storyVariables` from `avg/metadata.json`. Lowercase the resulting resource name.
 2. Prefix it with `battle/` for `Effect`, `background/` for `BgEffect`, or `image/` for `ImgEffect`. An example key is `battle/avg_daoguang_spark_01_mid`.
-3. Use `avg/effects/<category>/<name>.avgfx.tar` directly, for example `avg/effects/battle/avg_daoguang_spark_01_mid.avgfx.tar`. The same path relative to `asset/raw/` is available in `effectMap[key]` in `avg/metadata.json`. Running only `AvgEffects` updates the archives and `avg/effects/index.json`, whose `effects[key].file` is relative to the index.
+3. Build the path relative to `asset/raw/` as `avg/effects/<category>/<name>.avgfx.tar`, for example `avg/effects/battle/avg_daoguang_spark_01_mid.avgfx.tar`. You can run `AvgEffects` independently of `Avg`, which writes `avg/metadata.json`.
 
 The CG assigned at runtime by `ImgEffect` still comes from the existing images. Separate `CameraEffect` filters are outside these prefab families.
 
@@ -33,4 +37,8 @@ The UTF-8 `manifest.json` contains `schemaVersion`, the effect `key`, an `object
 
 ## Incremental updates
 
-The `source` fingerprint in the index covers the source bundle, transitive dependencies and built-in meshes. Incremental runs also regenerate missing files. The task replaces each named archive atomically and publishes the index last. Invalidate cached URLs for changed archives on deployment or enable cache revalidation. When changing the format, bump `SCHEMA_VERSION` or run a full export.
+Incremental runs use the hot update list diff to rebuild effects whose source AssetBundle or transitive dependencies changed. For shared `anon/*` bundles with short signatures, the task compares the name, short signature and unpacked size. It also rebuilds individual missing archives.
+
+Use the last successful export as the baseline. After changing the built-in meshes or the archive format, omit `-c` and `-r` for a full export. Also bump `SCHEMA_VERSION` when changing the format.
+
+Once all selected effects have packed successfully, the task atomically replaces each archive whose content changed. Invalidate those URLs on deployment or enable cache revalidation.

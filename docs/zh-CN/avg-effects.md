@@ -3,8 +3,12 @@
 [English](../en/avg-effects.md) | 简体中文 · [命令行与任务](usage.md)
 
 ```bash
-# 仅生成特效包及独立索引
+# 全量生成特效包
 torappu run <CLIENT_VERSION> <RES_VERSION> -i AvgEffects
+
+# 按两个资源版本的 AssetBundle 差异增量更新
+torappu run <CLIENT_VERSION> <RES_VERSION> -i AvgEffects \
+  -c <PREV_CLIENT_VERSION> -r <PREV_RES_VERSION>
 
 # 同时刷新剧情图片和 avg/metadata.json
 torappu run <CLIENT_VERSION> <RES_VERSION> -i AvgEffects,Avg
@@ -16,7 +20,7 @@ torappu run <CLIENT_VERSION> <RES_VERSION> -i AvgEffects,Avg
 
 1. 用脚本中的原始拼写在 `avg/metadata.json` 的 `storyVariables` 中展开变量，将资源名转为小写。
 2. 依次按 `Effect`、`BgEffect`、`ImgEffect` 对应的 `battle/`、`background/`、`image/` 前缀拼出键。例如 `battle/avg_daoguang_spark_01_mid`。
-3. 按 `avg/effects/<类别>/<特效名>.avgfx.tar` 直接拼出路径，例如 `avg/effects/battle/avg_daoguang_spark_01_mid.avgfx.tar`。也可以从 `avg/metadata.json` 的 `effectMap[key]` 读取相对 `asset/raw/` 的路径。单跑 `AvgEffects` 时只更新特效包和 `avg/effects/index.json`，其中 `effects[key].file` 相对索引所在目录。
+3. 按 `avg/effects/<类别>/<特效名>.avgfx.tar` 拼出相对 `asset/raw/` 的路径，例如 `avg/effects/battle/avg_daoguang_spark_01_mid.avgfx.tar`。`AvgEffects` 和生成 `avg/metadata.json` 的 `Avg` 可独立运行。
 
 `ImgEffect` 运行时指定的 CG 仍从原有图片资源读取。独立的 `CameraEffect` 滤镜不属于上述预制体。
 
@@ -33,4 +37,8 @@ torappu run <CLIENT_VERSION> <RES_VERSION> -i AvgEffects,Avg
 
 ## 增量与发布
 
-增量运行会比较源包、递归依赖和内置网格的联合指纹（独立索引中的 `source`），并补建缺失的包。每个同名归档独立原子替换，最后更新索引。发布时请刷新有变化的 URL 缓存或启用缓存再验证。导出格式改变时须更新 `SCHEMA_VERSION` 或执行全量导出。
+增量运行使用热更新清单的差异。源 AssetBundle 或任一递归依赖发生变化时，重新打包受影响的特效。对于只有短签名的 `anon/*` 共享包，按包名、短签名和解包大小判断变化。缺少归档时只补建缺失的文件。
+
+以最近一次成功导出的版本为增量基准。修改内置网格或导出格式后，省略 `-c` 和 `-r` 执行全量导出。格式变更时还应更新 `SCHEMA_VERSION`。
+
+本批特效全部打包成功后，任务逐个原子替换内容有变化的归档。发布时请刷新相应 URL 的缓存或启用缓存再验证。

@@ -25,7 +25,6 @@ from UnityPy.classes import (
 from UnityPy.files.ObjectReader import ObjectReader
 
 from torappu.core.client import Client
-from torappu.core.di import Depends
 from torappu.core.tasks.utils import (
     get_source,
     m_script_to_bytes,
@@ -35,8 +34,7 @@ from torappu.core.tasks.utils import (
 )
 from torappu.core.utils.fs import replace_file
 
-from .avg_effects import avg_effects, read_effect_index
-from .base import TaskContext, UpstreamFailed, task
+from .base import task
 from .params import OutputDir, changed_bundles
 
 CHAR_CONTAINER_PREFIX = "dyn/avg/characters/"
@@ -664,7 +662,6 @@ def _update_metadata(
     output_dir: Path,
     image_ppus: Mapping[str, float],
     story_variables: dict[str, object],
-    effect_map: dict[str, str],
 ) -> None:
     path = output_dir / "metadata.json"
     current = _load_json_object(path)
@@ -676,7 +673,6 @@ def _update_metadata(
         "backgroundPpuMap": _load_json_object(output_dir / "background.json"),
         "imagePpuMap": dict(sorted({**images, **image_ppus}.items())),
         "storyVariables": story_variables,
-        "effectMap": effect_map,
     }
     replace_file(path, json.dumps(metadata, ensure_ascii=False).encode())
 
@@ -787,21 +783,10 @@ async def unpack(
     return character_links, background_ppus, image_ppus
 
 
-def _effect_map(context: TaskContext) -> dict[str, str]:
-    if avg_effects.name in context.failed_tasks:
-        raise UpstreamFailed(f"{avg_effects.name} failed, effect index unavailable")
-    effects_dir = avg_effects.raw_output_dir(context.client.config)
-    return {
-        key: f"avg/effects/{entry['file']}"
-        for key, entry in read_effect_index(effects_dir).items()
-    }
-
-
 @task("Avg", priority=4, raw_subdir="avg")
 async def avg(
     client: Client,
     output_dir: OutputDir,
-    effect_map: Annotated[dict[str, str], Depends(_effect_map)],
     bundles: Annotated[
         set[str],
         changed_bundles(
@@ -831,6 +816,4 @@ async def avg(
         if character_links:
             _update_json_object(output_dir / "character.json", character_links)
 
-    _update_metadata(
-        output_dir, image_ppus, await _load_story_variables(client), effect_map
-    )
+    _update_metadata(output_dir, image_ppus, await _load_story_variables(client))

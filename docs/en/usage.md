@@ -66,7 +66,7 @@ storage/
         └── <subdir>/           # Extracted images, audio, video, Spine, etc.
 ```
 
-[Story effect archives and index format](avg-effects.md)
+[Story effect archives and incremental updates](avg-effects.md)
 
 ## Built-in Tasks
 
