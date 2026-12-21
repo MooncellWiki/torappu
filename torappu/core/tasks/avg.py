@@ -32,6 +32,7 @@ from torappu.core.tasks.utils import (
     read_obj,
     sprite_image,
 )
+from torappu.core.utils.fs import replace_file
 
 from .base import task
 from .params import OutputDir, changed_bundles
@@ -673,7 +674,7 @@ def _update_metadata(
         "imagePpuMap": dict(sorted({**images, **image_ppus}.items())),
         "storyVariables": story_variables,
     }
-    path.write_text(json.dumps(metadata, ensure_ascii=False), encoding="utf-8")
+    replace_file(path, json.dumps(metadata, ensure_ascii=False).encode())
 
 
 def _compact_character_links(

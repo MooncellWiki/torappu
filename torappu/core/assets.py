@@ -84,6 +84,7 @@ class AssetBundleClient:
         self.hot_update_list: HotUpdateInfo
         self.ab_infos: dict[str, ABInfo] = {}
         self.asset_to_bundle: dict[str, str] = {}
+        self.bundle_dependencies: dict[str, tuple[str, ...]] = {}
         self._download_semaphore = anyio.Semaphore(config.max_concurrent_downloads)
         # 每个 bundle 一把锁：并发请求同一个 bundle 时只有第一个真正下载，
         # 其余拿到锁后重新检查缓存直接命中
@@ -259,9 +260,7 @@ class AssetBundleClient:
         decoded_path = self.manifest_idx_path()
         if prefer_cached and decoded_path.exists():
             logger.debug(f"Reusing decoded manifest at {decoded_path}")
-            self.asset_to_bundle = self._build_asset_to_bundle(
-                json.loads(decoded_path.read_text(encoding="utf-8"))
-            )
+            self._load_manifest(json.loads(decoded_path.read_text(encoding="utf-8")))
             return
 
         idx_path = await self.fetch_asset_bundle(self.hot_update_list.manifest_name)
@@ -303,12 +302,17 @@ class AssetBundleClient:
                 f"failed to decode idx flatbuffer from {idx_path!r}"
             ) from exc
 
-        self.asset_to_bundle = self._build_asset_to_bundle(jsons)
+        self._load_manifest(jsons)
 
-    @staticmethod
-    def _build_asset_to_bundle(idx: dict[str, Any]) -> dict[str, str]:
+    def _load_manifest(self, idx: dict[str, Any]) -> None:
         bundles = idx["bundles"]
-        return {
+        self.bundle_dependencies = {
+            bundle["name"]: tuple(
+                bundles[i]["name"] for i in bundle.get("directDependencies") or ()
+            )
+            for bundle in bundles
+        }
+        self.asset_to_bundle = {
             item["assetName"]: bundles[item["bundleIndex"]]["name"]
             for item in idx["assetToBundleList"]
         }
