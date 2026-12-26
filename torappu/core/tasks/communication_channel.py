@@ -1,9 +1,15 @@
-"""Mirror post media and publish a read-only communication channel snapshot."""
+"""Archive the images and music of the communication channel posts.
+
+The files are public, but only the post list names them and that needs a logged-in
+game account. Weedy exports the list and this task downloads everything it links to.
+The CDN rejects other sites' pages, so the PRTS widget reads this copy.
+"""
 
 import hashlib
 import io
 import json
 import re
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -37,19 +43,27 @@ def _variant(url: str, size: str) -> str:
     return f"{url.rsplit('.', 1)[0]}-{size}.{suffix}"
 
 
-def _image_fields(data: dict[str, Any]):
-    for code in data["emojis"]:
-        yield data["emojis"], code, "w128"
-    for post in data["posts"]:
-        yield post, "coverUrl", "w800"
-        yield post.get("coverParams", {}), "backgroundUrl", "w800"
-        for author in [post["author"], *post["likedBy"]]:
-            yield author, "avatar", "w96"
-        for asset in post["assets"]:
-            if asset["type"] == "image":
-                yield asset, "url", "h1440"
-            elif asset["type"] == "music":
-                yield asset, "coverUrl", "w800"
+_SIZES = {"avatar": "w96", "coverUrl": "w800", "backgroundUrl": "w800"}
+_IMAGES = {".webp", ".png", ".jpg", ".jpeg", ".gif"}
+
+
+def _media(node: Any, size: str | None = None) -> Iterator[tuple[Any, Any, str]]:
+    """Yield ``(container, key, url)`` for every media link anywhere below ``node``."""
+    for key, value in list(node.items() if isinstance(node, dict) else enumerate(node)):
+        if isinstance(value, dict | list):
+            yield from _media(value, size)
+        elif isinstance(value, str) and re.fullmatch(r"https://\S+", value):
+            if Path(httpx2.URL(value).path).suffix.lower() in {*_IMAGES, ".mp3"}:
+                yield node, key, _variant(value, size or _SIZES.get(key, "h1440"))
+            elif "hycdn.cn/" in value:
+                logger.warning(f"Channel link not archived ({key}): {value}")
+
+
+_DIGEST = re.compile(r"[a-f0-9]{64}")
+
+
+def _sha256(content: bytes) -> str:
+    return hashlib.sha256(content).hexdigest()
 
 
 def _destination(url: str) -> str:
@@ -60,25 +74,38 @@ def _destination(url: str) -> str:
         or parsed.port
         or not parsed.host.endswith((".hycdn.cn", ".hg-cdn.com", ".hypergryph.com"))
     ):
-        raise ValueError(f"Unexpected channel image host: {parsed.host}")
-    suffix = Path(parsed.path).suffix.lower()
-    if suffix not in {".webp", ".png", ".jpg", ".jpeg", ".gif"}:
-        raise ValueError(f"Unsupported channel image extension: {suffix}")
-    return f"images/{hashlib.sha256(url.encode()).hexdigest()}{suffix}"
+        raise ValueError(f"Unexpected channel media host: {parsed.host}")
+    path = Path(parsed.path)
+    suffix = path.suffix.lower()
+    if suffix == ".mp3":
+        # Uploads are named after their own SHA-256, which _verify checks.
+        name = path.stem if _DIGEST.fullmatch(path.stem) else _sha256(url.encode())
+        return f"audio/{name}.mp3"
+    return f"images/{_sha256(url.encode())}{suffix}"
 
 
-def _import_track(output: Path, track: Path, expected: str | None = None) -> str:
-    content = track.read_bytes()
-    if not content:
-        raise ValueError(f"Empty channel audio: {track.name}")
-    digest = hashlib.sha256(content).hexdigest()
-    if expected and expected != digest:
-        raise ValueError(f"Channel audio digest mismatch: {track.name}")
-    rel = f"audio/{digest}.mp3"
-    (output / "audio").mkdir(exist_ok=True)
-    if not (output / rel).exists():
-        replace_file(output / rel, content)
-    return rel
+def _verify(url: str, content: bytes) -> None:
+    path = Path(httpx2.URL(url).path)
+    if path.suffix.lower() != ".mp3":
+        with Image.open(
+            io.BytesIO(content), formats=["PNG", "JPEG", "WEBP", "GIF"]
+        ) as im:
+            im.verify()
+    elif not content.startswith((b"ID3", b"\xff")):
+        raise ValueError(f"Not an MP3 file: {path.name}")
+    elif _DIGEST.fullmatch(path.stem) and _sha256(content) != path.stem:
+        raise ValueError(f"Channel audio digest mismatch: {path.name}")
+
+
+async def _download(client: httpx2.AsyncClient, url: str) -> bytes:
+    async with client.stream("GET", url, follow_redirects=False) as res:
+        res.raise_for_status()
+        content = bytearray()
+        async for chunk in res.aiter_bytes():
+            content.extend(chunk)
+            if len(content) > 32 * 1024 * 1024:
+                raise ValueError(f"Channel file too large: {url}")
+    return bytes(content)
 
 
 async def mirror(
@@ -86,8 +113,8 @@ async def mirror(
     output: Path,
     client: httpx2.AsyncClient,
     concurrency: int,
-    audio_dir: Path | None = None,
 ) -> int:
+    """Download the media of every post, then publish the feed as index.json."""
     if (
         data.get("version") != 1
         or not isinstance(data.get("categories"), list)
@@ -95,55 +122,24 @@ async def mirror(
         or not isinstance(data.get("posts"), list)
     ):
         raise ValueError("Expected a WeedySecret communication_channel.json v1")
-    fields = [
-        (obj, key, _variant(obj[key], size))
-        for obj, key, size in _image_fields(data)
-        if obj.get(key)
-    ]
+    fields = [*_media(data["emojis"], "w128"), *_media(data["posts"])]
     targets = {url: _destination(url) for _, _, url in fields}
-    (output / "images").mkdir(parents=True, exist_ok=True)
+    for directory in ("images", "audio"):
+        (output / directory).mkdir(parents=True, exist_ok=True)
     limit = anyio.Semaphore(concurrency)
 
     async def fetch(url: str) -> None:
         path = output / targets[url]
         if path.is_file():
             return
-        async with limit, client.stream("GET", url, follow_redirects=False) as res:
-            res.raise_for_status()
-            content = bytearray()
-            async for chunk in res.aiter_bytes():
-                content.extend(chunk)
-                if len(content) > 32 * 1024 * 1024:
-                    raise ValueError(f"Channel image too large: {path.name}")
-        with Image.open(
-            io.BytesIO(content), formats=["PNG", "JPEG", "WEBP", "GIF"]
-        ) as im:
-            im.verify()
-        replace_file(path, bytes(content))
+        async with limit:
+            content = await _download(client, url)
+        _verify(url, content)
+        replace_file(path, content)
 
     await amap(fetch, targets)
     for obj, key, url in fields:
         obj[key] = targets[url]
-
-    # Only import audio supplied by the operator. No soundtrack downloads.
-    for post in data["posts"]:
-        for asset in post["assets"]:
-            if asset["type"] != "music":
-                continue
-            original = asset.pop("url", None)
-            if not audio_dir:
-                continue
-            digest = Path(httpx2.URL(original).path).stem if original else ""
-            if re.fullmatch(r"[a-f0-9]{64}", digest):
-                source = audio_dir / f"{digest}.mp3"
-                if source.is_file():
-                    asset["url"] = _import_track(output, source, digest)
-                    continue
-            if re.fullmatch(r"[A-Za-z0-9_-]+", post["id"]):
-                track = audio_dir / f"{post['id']}.mp3"
-                if track.is_file():
-                    asset["url"] = _import_track(output, track)
-
     replace_file(output / "index.json", json.dumps(data, ensure_ascii=False).encode())
     return len(targets)
 
@@ -157,26 +153,14 @@ async def communication_channel(
 ) -> None:
     # WebView releases are independent of the Unity bundle diff.
     http = client.http_client
-    tracks = (
-        config.communication_channel_audio_dir
-        or config.storage_dir / "communication_channel"
-    ).expanduser()
-    if config.communication_channel_audio_dir and not tracks.is_dir():
-        raise NotADirectoryError(tracks)
-    snapshot = config.communication_channel_snapshot
-    if snapshot is not None:
-        data = json.loads(snapshot.expanduser().read_bytes())
+    if config.communication_channel_snapshot is not None:
+        snapshot = config.communication_channel_snapshot.expanduser()
+        data = json.loads(snapshot.read_bytes())
     else:
         response = await http.get(_FEED, follow_redirects=False)
         if response.status_code == 404:
             raise SkipTask("Weedy snapshot not published, keeping previous feed")
         response.raise_for_status()
         data = response.json()
-    count = await mirror(
-        data,
-        output_dir,
-        http,
-        config.max_concurrent_downloads,
-        tracks,
-    )
-    logger.info(f"CommunicationChannel: {len(data['posts'])} posts, {count} images")
+    count = await mirror(data, output_dir, http, config.max_concurrent_downloads)
+    logger.info(f"CommunicationChannel: {len(data['posts'])} posts, {count} files")

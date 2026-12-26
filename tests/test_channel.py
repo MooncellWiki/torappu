@@ -22,7 +22,14 @@ PNG = base64.b64decode(
 )
 
 
-def sample(url: str) -> dict:
+MP3 = b"ID3 fixture"
+SONG = (
+    "https://web.hycdn.cn/arknights/webview/communication_channel/imports/post-music/"
+    f"{hashlib.sha256(MP3).hexdigest()}.mp3"
+)
+
+
+def sample(url: str, song: str = SONG) -> dict:
     return {
         "version": 1,
         "categories": [],
@@ -37,7 +44,7 @@ def sample(url: str) -> dict:
                 "coverUrl": url,
                 "assets": [
                     {"type": "image", "url": url},
-                    {"type": "music", "url": "https://example.org/song.mp3"},
+                    {"type": "music", "url": song},
                 ],
             }
         ],
@@ -60,50 +67,61 @@ class ChannelTests(unittest.TestCase):
         rendered = f"{base}/text-cover-render/file.png"
         self.assertEqual(_variant(rendered, "w800"), rendered)
 
-    def test_snapshot(self):
+    def test_archives_all_media_once(self):
         async def check(root: Path):
             seen = []
 
             def respond(req):
                 seen.append(str(req.url))
-                return httpx2.Response(200, content=PNG)
+                return httpx2.Response(
+                    200, content=MP3 if req.url.path.endswith(".mp3") else PNG
+                )
 
             url = "https://web.hycdn.cn/feed/test.png"
+            extra = "https://web.hycdn.cn/feed/new-field.png"
+            page = "https://web.hycdn.cn/feed/article"
             output = root / "out"
+            index = output / "index.json"
             async with httpx2.AsyncClient(
                 transport=httpx2.MockTransport(respond)
             ) as client:
-                await mirror(sample(url), output, client, 2)
-                index = output / "index.json"
-                first = index.read_text()
-                self.assertNotIn("https:", first)
-                self.assertIn("images/", first)
-                (root / "p1.mp3").write_bytes(b"fixture")
-                await mirror(sample(url), output, client, 2, root)
-                self.assertEqual(seen, [url])
+                for _ in range(2):
+                    data = sample(url)
+                    data["posts"][0] |= {
+                        "future": [{"banner": extra}],
+                        "link": page,
+                        "content": f"看 {url}",
+                    }
+                    self.assertEqual(await mirror(data, output, client, 2), 3)
+                self.assertCountEqual(seen, [url, extra, SONG])
                 saved = index.read_text()
-                post = json.loads(saved)["posts"][0]
-                self.assertEqual((output / post["coverUrl"]).read_bytes(), PNG)
+                feed = json.loads(saved)
+                post = feed["posts"][0]
+                for path in [
+                    post["coverUrl"],
+                    post["coverParams"]["backgroundUrl"],
+                    post["author"]["avatar"],
+                    post["likedBy"][0]["avatar"],
+                    post["assets"][0]["url"],
+                    post["future"][0]["banner"],
+                    feed["emojis"]["hi"],
+                ]:
+                    self.assertRegex(path, r"^images/[a-f0-9]{64}\.png$")
+                    self.assertEqual((output / path).read_bytes(), PNG)
                 song = post["assets"][1]["url"]
-                self.assertEqual((output / song).read_bytes(), b"fixture")
-                digest = hashlib.sha256(b"local track").hexdigest()
-                post_data = sample(url)
-                post_data["posts"][0]["assets"][1]["url"] = (
-                    f"https://web.hycdn.cn/post-music/{digest}.mp3"
-                )
-                (root / f"{digest}.mp3").write_bytes(b"local track")
-                await mirror(post_data, output, client, 2, root)
-                saved = index.read_text()
-                self.assertIn(f"audio/{digest}.mp3", saved)
-                self.assertEqual(
-                    (output / f"audio/{digest}.mp3").read_bytes(), b"local track"
-                )
-                with self.assertRaises(ValueError):
-                    await mirror(
-                        sample("https://web.hycdn.cn.evil.org/x.png"), output, client, 2
-                    )
+                self.assertEqual(song, f"audio/{hashlib.sha256(MP3).hexdigest()}.mp3")
+                self.assertEqual((output / song).read_bytes(), MP3)
+                self.assertEqual((post["link"], post["content"]), (page, f"看 {url}"))
+
+                # Nothing is published when any file is refused.
+                with self.assertRaisesRegex(ValueError, "media host"):
+                    bad = sample("https://web.hycdn.cn.evil.org/x.png")
+                    await mirror(bad, output, client, 2)
+                with self.assertRaises(ExceptionGroup) as raised:
+                    bad = f"https://web.hycdn.cn/post-music/{'0' * 64}.mp3"
+                    await mirror(sample(url, bad), output, client, 2)
+                self.assertRegex(str(raised.exception.exceptions[0]), "digest mismatch")
                 self.assertEqual(index.read_text(), saved)
-                self.assertEqual(seen, [url])
 
         with tempfile.TemporaryDirectory() as tmp:
             anyio.run(check, Path(tmp))
@@ -112,7 +130,6 @@ class ChannelTests(unittest.TestCase):
         async def check(root: Path):
             self.assertIn(communication_channel, discover_tasks()[3])
             config = Config(storage_dir=root)
-            config.communication_channel_audio_dir = None
             config.communication_channel_snapshot = root / "snapshot.json"
             src = "https://web.hycdn.cn/post.png"
             config.communication_channel_snapshot.write_text(json.dumps(sample(src)))
@@ -121,8 +138,10 @@ class ChannelTests(unittest.TestCase):
             def respond(req):
                 self.assertEqual(req.method, "GET")
                 seen.append(str(req.url))
-                if str(req.url) == src:
-                    return httpx2.Response(200, content=PNG)
+                if str(req.url) in (src, SONG):
+                    return httpx2.Response(
+                        200, content=MP3 if str(req.url) == SONG else PNG
+                    )
                 return httpx2.Response(404)
 
             client = Mock(spec=Client)
@@ -138,8 +157,9 @@ class ChannelTests(unittest.TestCase):
                 with self.assertRaises(SkipTask):
                     await communication_channel.run(client, [])
                 self.assertEqual(index.read_bytes(), first)
-                self.assertEqual(
-                    seen, [src, "https://weedy.prts.wiki/communication_channel.json"]
+                self.assertCountEqual(
+                    seen,
+                    [src, SONG, "https://weedy.prts.wiki/communication_channel.json"],
                 )
 
         with tempfile.TemporaryDirectory() as tmp:

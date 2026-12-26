@@ -46,7 +46,9 @@ The `CommunicationChannel` task reads Weedy’s `communication_channel.json` or 
 uv run torappu run <CLIENT_VERSION> <RES_VERSION> -i CommunicationChannel
 ```
 
-It caches covers (w800), post images (h1440), avatars (w96) and emoji (w128) by URL. Place local post audio in `<STORAGE_DIR>/communication_channel/` or set `COMMUNICATION_CHANNEL_AUDIO_DIR`. The task first checks `<asset-sha256>.mp3` against the digest in the post, then falls back to `<post-id>.mp3` when absent. The task atomically replaces `<STORAGE_DIR>/asset/raw/communication_channel/index.json` on success and skips an unpublished Weedy snapshot (HTTP 404). Serve the directory at `/assets/communication_channel/` for the PRTS widget’s `source=torappu` mode. The widget includes its own UI and background music.
+The post list needs a logged-in game account, so Weedy exports it. The task downloads every image and song the list links to, once per URL: covers (w800), post images (h1440), avatars (w96), emoji (w128) and music, which is checked against the SHA-256 in its file name. It atomically replaces `<STORAGE_DIR>/asset/raw/communication_channel/index.json` on success and skips an unpublished Weedy snapshot (HTTP 404).
+
+The official CDN rejects pages of other sites, so the PRTS widget has to read this archive with `source=torappu`. Serve the directory at `/assets/communication_channel/`. The UI assets and background music of the channel page live in the widget repository.
 
 ### Docker
 

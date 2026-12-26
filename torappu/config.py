@@ -25,9 +25,8 @@ class Config(BaseSettings):
 
     sentry_dsn: str | None = None
 
-    # Local overrides for the CommunicationChannel task.
+    # Local replacement for the Weedy feed read by the CommunicationChannel task.
     communication_channel_snapshot: Path | None = None
-    communication_channel_audio_dir: Path | None = None
 
     # Filesystem layout. Defaults anchor to the repository root (what the
     # editable install and the Docker image use); override via STORAGE_DIR /

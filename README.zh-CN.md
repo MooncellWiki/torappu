@@ -46,9 +46,9 @@ torappu lookup --search turdus
 uv run torappu run <CLIENT_VERSION> <RES_VERSION> -i CommunicationChannel
 ```
 
-任务按 WebView 规格同步封面（w800）、大图（h1440）、头像（w96）和表情（w128），按 URL 去重。帖文音源从本地 `<STORAGE_DIR>/communication_channel/` 读取，可用 `COMMUNICATION_CHANNEL_AUDIO_DIR` 覆盖。优先按 `<资源 SHA-256>.mp3` 匹配并校验，兼容 `<帖子 ID>.mp3`。全部资源处理成功后原子替换 `<STORAGE_DIR>/asset/raw/communication_channel/index.json`。远端快照尚未发布（404）时跳过并保留已有索引。
+帖文列表需要登录游戏账号才能获取，因此由 Weedy 导出。任务会下载列表中的全部图片和音乐，按 URL 去重：封面 w800、大图 h1440、头像 w96、表情 w128，音乐按文件名中的 SHA-256 校验。全部成功后原子替换 `<STORAGE_DIR>/asset/raw/communication_channel/index.json`。远端快照尚未发布（404）时跳过并保留已有索引。
 
-将整个目录提供在 `/assets/communication_channel/`，PRTS 频道微件即可通过 `source=torappu` 使用。频道固定界面资源和背景音乐随微件打包。
+官方 CDN 拒绝其他网站的页面引用，PRTS 频道微件需要通过 `source=torappu` 读取这份归档，请将整个目录提供在 `/assets/communication_channel/`。频道网页自带的界面资源和背景音乐存放在微件仓库中。
 
 ### Docker
 
