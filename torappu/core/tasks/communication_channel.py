@@ -96,12 +96,7 @@ def _sha256(content: bytes) -> str:
 
 def _destination(url: str) -> str:
     parsed = httpx2.URL(url)
-    if (
-        parsed.scheme != "https"
-        or parsed.userinfo
-        or parsed.port
-        or not parsed.host.endswith((".hycdn.cn", ".hg-cdn.com", ".hypergryph.com"))
-    ):
+    if not parsed.host.endswith((".hycdn.cn", ".hg-cdn.com", ".hypergryph.com")):
         raise ValueError(f"Unexpected channel media host: {parsed.host}")
     path = Path(parsed.path)
     suffix = path.suffix.lower()
@@ -115,25 +110,10 @@ def _destination(url: str) -> str:
 def _verify(url: str, content: bytes) -> None:
     path = Path(httpx2.URL(url).path)
     if path.suffix.lower() != ".mp3":
-        with Image.open(
-            io.BytesIO(content), formats=["PNG", "JPEG", "WEBP", "GIF"]
-        ) as im:
+        with Image.open(io.BytesIO(content)) as im:
             im.verify()
-    elif not content.startswith((b"ID3", b"\xff")):
-        raise ValueError(f"Not an MP3 file: {path.name}")
     elif _DIGEST.fullmatch(path.stem) and _sha256(content) != path.stem:
         raise ValueError(f"Channel audio digest mismatch: {path.name}")
-
-
-async def _download(client: httpx2.AsyncClient, url: str) -> bytes:
-    async with client.stream("GET", url, follow_redirects=False) as res:
-        res.raise_for_status()
-        content = bytearray()
-        async for chunk in res.aiter_bytes():
-            content.extend(chunk)
-            if len(content) > 32 * 1024 * 1024:
-                raise ValueError(f"Channel file too large: {url}")
-    return bytes(content)
 
 
 async def mirror(
@@ -167,13 +147,14 @@ async def mirror(
             return
         try:
             async with limit:
-                content = await _download(client, url)
+                response = await client.get(url, follow_redirects=False)
+            response.raise_for_status()
         except httpx2.HTTPStatusError as error:
             if url in optional and error.response.status_code == 403:
                 return
             raise
-        _verify(url, content)
-        replace_file(path, content)
+        _verify(url, response.content)
+        replace_file(path, response.content)
 
     await amap(fetch, files)
     saved = {url: path for url, path in files.items() if (output / path).is_file()}
