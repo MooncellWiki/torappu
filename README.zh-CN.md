@@ -38,6 +38,18 @@ torappu run <CLIENT_VERSION> <RES_VERSION> -e Audio,Video
 torappu lookup --search turdus
 ```
 
+### 罗德岛动态频道
+
+频道更新独立于游戏资源版本。WeedySecret 每次生成快照后，可以单独执行以下命令。
+
+```bash
+uv run torappu channel-assets /path/to/backup/communication_channel.json
+```
+
+命令会在 `<STORAGE_DIR>/asset/raw/communication_channel/` 下缓存帖子图片、封面、头像和表情，按 URL 去重。仅从指定的鹰角 HTTPS 域名读取图片。全部成功后替换 `index.json`，其中的图片地址相对该目录。可追加 `--audio-dir /path/to/library`，按 `<帖子 ID>.mp3` 导入有权使用的本地音源。没有对应文件时保留曲目信息。
+
+将整个目录按现有方式提供在 `/assets/communication_channel/`，PRTS 微件使用 `source=torappu` 即可读取。运行 `uv run python -m unittest discover tests` 验证资源同步。
+
 ### Docker
 
 已提供多架构预构建镜像 `ghcr.io/mooncellwiki/torappu`（支持 `linux/amd64`、`linux/arm64`），也可以本地执行 `docker build -t torappu .` 构建。

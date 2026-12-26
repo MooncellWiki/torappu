@@ -1,4 +1,4 @@
-"""Console entrypoint: ``torappu run`` (unpack pipeline) and ``torappu lookup``.
+"""Console entrypoint for asset extraction, lookup and channel snapshots.
 
 Registered as the ``torappu`` script in ``pyproject.toml``; ``python -m torappu``
 routes here as well. Process-wide side effects (logging sinks, sentry,
@@ -14,6 +14,7 @@ import anyio
 import click
 
 from torappu import __version__, get_config
+from torappu.channel import channel_assets
 from torappu.log import logger, setup_logging
 from torappu.lookup import lookup
 from torappu.models import Version
@@ -131,6 +132,7 @@ def run(
 
 
 cli.add_command(lookup)
+cli.add_command(channel_assets)
 
 
 def main() -> None:

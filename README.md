@@ -38,6 +38,16 @@ torappu run <CLIENT_VERSION> <RES_VERSION> -e Audio,Video
 torappu lookup --search turdus
 ```
 
+### Rhodes Island Communication Channel
+
+After WeedySecret exports a new snapshot, refresh the channel independently of game resource versions.
+
+```bash
+uv run torappu channel-assets /path/to/backup/communication_channel.json
+```
+
+This caches post images, covers, avatars and emoji by URL under `<STORAGE_DIR>/asset/raw/communication_channel/`. It replaces `index.json` only after all downloads succeed. Use `--audio-dir /path/to/library` to include local tracks you have permission to use, named `<post-id>.mp3`. Publish the directory under `/assets/communication_channel/` for the PRTS widget's `source=torappu` mode.
+
 ### Docker
 
 Prebuilt multi-arch images (`linux/amd64`, `linux/arm64`) are available at `ghcr.io/mooncellwiki/torappu`, or build locally with `docker build -t torappu .`.
