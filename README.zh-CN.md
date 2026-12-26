@@ -38,18 +38,6 @@ torappu run <CLIENT_VERSION> <RES_VERSION> -e Audio,Video
 torappu lookup --search turdus
 ```
 
-### 罗德岛动态频道
-
-任务 `CommunicationChannel` 与其他任务一起注册。默认从 Weedy 读取 `communication_channel.json`，也可通过 `COMMUNICATION_CHANNEL_SNAPSHOT` 指定本地快照。频道内容可以独立更新，任务无需 AssetBundle 变更即可执行。手动刷新时省略上一版参数。
-
-```bash
-uv run torappu run <CLIENT_VERSION> <RES_VERSION> -i CommunicationChannel
-```
-
-帖文列表需要登录游戏账号才能获取，因此由 Weedy 导出。任务会下载列表中的全部图片和音乐，按 URL 去重：封面 w800、大图 h1440、头像 w96、表情 w128，音乐按文件名中的 SHA-256 校验。全部成功后原子替换 `<STORAGE_DIR>/asset/raw/communication_channel/index.json`。远端快照尚未发布（404）时跳过并保留已有索引。
-
-官方 CDN 拒绝其他网站的页面引用，PRTS 频道微件需要通过 `source=torappu` 读取这份归档，请将整个目录提供在 `/assets/communication_channel/`。频道网页自带的界面资源和背景音乐存放在微件仓库中。
-
 ### Docker
 
 已提供多架构预构建镜像 `ghcr.io/mooncellwiki/torappu`（支持 `linux/amd64`、`linux/arm64`），也可以本地执行 `docker build -t torappu .` 构建。

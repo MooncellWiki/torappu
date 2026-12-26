@@ -1,8 +1,24 @@
-"""Archive the images and music of the communication channel posts.
+"""Archive the images and music of the Rhodes Island communication channel posts.
 
 The files are public, but only the post list names them and that needs a logged-in
-game account. Weedy exports the list and this task downloads everything it links to.
-The CDN rejects other sites' pages, so the PRTS widget reads this copy.
+game account, so Weedy exports the list as ``communication_channel.json``. Set
+``COMMUNICATION_CHANNEL_SNAPSHOT`` to read a local file instead. An unpublished
+Weedy snapshot (HTTP 404) skips the task and keeps the previous archive.
+
+The channel is a web page that updates independently of the game, so the task does
+not depend on bundle changes. To refresh only the channel, omit the previous version::
+
+    uv run torappu run <CLIENT_VERSION> <RES_VERSION> -i CommunicationChannel
+
+Every image and song the list links to is downloaded once per URL, in the sizes the
+page itself uses: covers w800, post images h1440, avatars w96, emoji w128. Music is
+checked against the SHA-256 in its file name. ``index.json`` is replaced atomically
+after everything succeeded, with the links rewritten to ``images/`` and ``audio/``.
+
+The official CDN rejects pages of other sites, so the PRTS widget has to read this
+archive (``source=torappu``): serve the output directory at
+``/assets/communication_channel/``. The UI assets and background music of the channel
+page live in the prts-widgets repository.
 """
 
 import hashlib

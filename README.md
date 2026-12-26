@@ -38,18 +38,6 @@ torappu run <CLIENT_VERSION> <RES_VERSION> -e Audio,Video
 torappu lookup --search turdus
 ```
 
-### Rhodes Island Communication Channel
-
-The `CommunicationChannel` task reads Weedy’s `communication_channel.json` or a local file specified by `COMMUNICATION_CHANNEL_SNAPSHOT`. It does not depend on bundle changes. Omit the previous version when refreshing just this task.
-
-```bash
-uv run torappu run <CLIENT_VERSION> <RES_VERSION> -i CommunicationChannel
-```
-
-The post list needs a logged-in game account, so Weedy exports it. The task downloads every image and song the list links to, once per URL: covers (w800), post images (h1440), avatars (w96), emoji (w128) and music, which is checked against the SHA-256 in its file name. It atomically replaces `<STORAGE_DIR>/asset/raw/communication_channel/index.json` on success and skips an unpublished Weedy snapshot (HTTP 404).
-
-The official CDN rejects pages of other sites, so the PRTS widget has to read this archive with `source=torappu`. Serve the directory at `/assets/communication_channel/`. The UI assets and background music of the channel page live in the widget repository.
-
 ### Docker
 
 Prebuilt multi-arch images (`linux/amd64`, `linux/arm64`) are available at `ghcr.io/mooncellwiki/torappu`, or build locally with `docker build -t torappu .`.
