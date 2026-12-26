@@ -173,6 +173,76 @@ class ChannelTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             anyio.run(check, Path(tmp))
 
+    def test_removed_content_moves_to_history(self):
+        base = "https://web.hycdn.cn/feed"
+
+        def feed(*ids: str, category: int = 1, emoji: str = "hi") -> dict:
+            data = sample(f"{base}/shared.png")
+            template = data["posts"][0]
+            data["posts"] = [
+                template | {"id": key, "title": key, "coverUrl": f"{base}/{key}.png"}
+                for key in ids
+            ]
+            data["categories"] = [{"id": category, "name": "日常", "sortOrder": 1}]
+            data["emojis"] = {emoji: f"{base}/{emoji}.png"}
+            return data
+
+        async def check(output: Path):
+            def respond(req):
+                return httpx2.Response(
+                    200, content=MP3 if req.url.path.endswith(".mp3") else PNG
+                )
+
+            async with httpx2.AsyncClient(
+                transport=httpx2.MockTransport(respond)
+            ) as client:
+
+                async def run(data: dict) -> dict:
+                    await mirror(data, output, client, 2)
+                    return json.loads((output / "index.json").read_text())
+
+                def order(posts: list[dict]) -> list[tuple]:
+                    return [(post["id"], post["after"]) for post in posts]
+
+                first = await run(feed("a", "b", "c"))
+                self.assertNotIn("history", first)
+                second = await run(feed("n", "a", "c", category=2, emoji="yo"))
+                self.assertEqual([p["id"] for p in second["posts"]], ["n", "a", "c"])
+                history = second["history"]
+                self.assertEqual(order(history["posts"]), [("b", "a")])
+                self.assertEqual([c["id"] for c in history["categories"]], [1])
+                self.assertEqual(history["emojis"], first["emojis"])
+                removed = history["posts"][0]
+                self.assertTrue((output / removed["coverUrl"]).is_file())
+                self.assertEqual(
+                    second["media"][f"{base}/b.png"]["original"], removed["coverUrl"]
+                )
+
+                # Earlier history stays, and a post that comes back leaves it.
+                third = await run(feed("b", "c"))
+                self.assertEqual([p["id"] for p in third["posts"]], ["b", "c"])
+                self.assertNotIn("after", third["posts"][0])
+                self.assertEqual(
+                    order(third["history"]["posts"]), [("n", None), ("a", "n")]
+                )
+                self.assertEqual([c["id"] for c in third["history"]["categories"]], [2])
+                self.assertEqual(list(third["history"]["emojis"]), ["yo"])
+                fourth = await run(feed("b"))
+                self.assertEqual(
+                    order(fourth["history"]["posts"]),
+                    [("c", "b"), ("n", None), ("a", "n")],
+                )
+
+                # An empty feed is a failure, not a mass removal.
+                with self.assertRaisesRegex(ValueError, "empty"):
+                    await run(feed())
+                self.assertEqual(
+                    json.loads((output / "index.json").read_text()), fourth
+                )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            anyio.run(check, Path(tmp))
+
     def test_task_runs_with_no_bundle_changes(self):
         async def check(root: Path):
             self.assertIn(communication_channel, discover_tasks()[3])

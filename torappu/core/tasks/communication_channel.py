@@ -20,6 +20,11 @@ Music is checked against the SHA-256 in its file name.
 ``index.json`` is replaced atomically after everything succeeded. Its links point to
 the size in use, and ``media`` maps each official URL to all of its archived files.
 
+What disappears from the official feed moves to ``history``, which has its own
+``posts``, ``categories`` and ``emojis``. The widget only shows the current ones.
+Posts carry no date, so ``after`` names the post that preceded a removed one. Edited
+posts are overwritten.
+
 The official CDN rejects pages of other sites, so the PRTS widget has to read this
 archive (``source=torappu``): serve the output directory at
 ``/assets/communication_channel/``. The UI assets and background music of the channel
@@ -116,6 +121,32 @@ def _verify(url: str, content: bytes) -> None:
         raise ValueError(f"Channel audio digest mismatch: {path.name}")
 
 
+def _history(previous: dict[str, Any], data: dict[str, Any]) -> dict[str, Any]:
+    """Collect what earlier runs archived but the feed no longer has."""
+    old = previous.get("history", {"posts": [], "categories": [], "emojis": {}})
+    before = [None, *(post["id"] for post in previous["posts"])]
+    removed = [
+        post | {"after": after}
+        for post, after in zip(previous["posts"], before, strict=False)
+    ]
+    posts = {post["id"] for post in data["posts"]}
+    categories = {category["id"] for category in data["categories"]}
+    gone = {
+        category["id"]: category
+        for category in [*old["categories"], *previous["categories"]]
+        if category["id"] not in categories
+    }
+    return {
+        "posts": [p for p in [*removed, *old["posts"]] if p["id"] not in posts],
+        "categories": list(gone.values()),
+        "emojis": {
+            code: path
+            for code, path in {**old["emojis"], **previous["emojis"]}.items()
+            if code not in data["emojis"]
+        },
+    }
+
+
 async def mirror(
     data: dict[str, Any],
     output: Path,
@@ -130,6 +161,8 @@ async def mirror(
         or not isinstance(data.get("posts"), list)
     ):
         raise ValueError("Expected a WeedySecret communication_channel.json v1")
+    if not data["posts"]:
+        raise ValueError("The channel feed is empty, keeping the previous archive")
     links = [
         (node, key, url, _renditions(url, cover=key in ("coverUrl", "backgroundUrl")))
         for node, key, url in [*_links(data["emojis"]), *_links(data["posts"])]
@@ -164,8 +197,13 @@ async def mirror(
         media.setdefault(url, {}).update(
             {size: saved[file] for size, file in sizes.items() if file in saved}
         )
+    index = output / "index.json"
+    if index.is_file():
+        previous = json.loads(index.read_bytes())
+        data["history"] = _history(previous, data)
+        media = previous.get("media", {}) | media
     data["media"] = media
-    replace_file(output / "index.json", json.dumps(data, ensure_ascii=False).encode())
+    replace_file(index, json.dumps(data, ensure_ascii=False).encode())
     logger.info(
         f"CommunicationChannel: {len(data['posts'])} posts, {len(saved)} files, "
         f"{len(files) - len(saved)} originals not public"
