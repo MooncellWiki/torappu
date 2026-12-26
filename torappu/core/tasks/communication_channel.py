@@ -10,10 +10,15 @@ not depend on bundle changes. To refresh only the channel, omit the previous ver
 
     uv run torappu run <CLIENT_VERSION> <RES_VERSION> -i CommunicationChannel
 
-Every image and song the list links to is downloaded once per URL, in the sizes the
-page itself uses: covers w800, post images h1440, avatars w96, emoji w128. Music is
-checked against the SHA-256 in its file name. ``index.json`` is replaced atomically
-after everything succeeded, with the links rewritten to ``images/`` and ``audio/``.
+Every image and song the list links to is downloaded once per URL. The CDN does not
+scale on request: each upload comes with a fixed set of pre-rendered files named
+``<upload>-<size>``. The sizes in use are archived (covers w800, post images h1440,
+avatars w96, emoji w128) together with the original upload. Originals of most post
+images are not public (HTTP 403), for those h1440 is the largest file there is.
+Music is checked against the SHA-256 in its file name.
+
+``index.json`` is replaced atomically after everything succeeded. Its links point to
+the size in use, and ``media`` maps each official URL to all of its archived files.
 
 The official CDN rejects pages of other sites, so the PRTS widget has to read this
 archive (``source=torappu``): serve the output directory at
@@ -41,36 +46,43 @@ from torappu.core.utils.concurrency import amap
 from torappu.core.utils.fs import replace_file
 from torappu.log import logger
 
+_UPLOAD = re.compile(
+    r"/(post-image|text-cover|images|text-covers|avatars|character-avatar|"
+    r"emojis|emoji)/v1/[^/]+(?<!-[wh]\d{2})(?<!-[wh]\d{3})(?<!-[wh]\d{4})"
+    r"\.(png|jpe?g|webp|gif)$",
+    re.I,
+)
 
-def _variant(url: str, size: str) -> str:
-    """Use WebView's published image sizes, not the restricted import originals."""
+
+def _renditions(url: str, *, cover: bool = False) -> dict[str, str]:
+    """Map each size to archive to its URL, the one in use first."""
     parsed = httpx2.URL(url)
-    if parsed.host != "web.hycdn.cn" or parsed.query or parsed.fragment:
-        return url
-    match = re.search(
-        r"/(post-image|text-cover|images|text-covers|avatars|character-avatar|"
-        r"emojis|emoji)/v1/([^/]+)\.(png|jpe?g|webp|gif)$",
-        parsed.path,
-        re.I,
-    )
-    if not match or re.search(r"-[wh]\d+$", match[2]):
-        return url
-    suffix = "jpg" if match[3].lower() in ("jpg", "jpeg") else "png"
-    return f"{url.rsplit('.', 1)[0]}-{size}.{suffix}"
+    match = _UPLOAD.search(parsed.path)
+    if parsed.host != "web.hycdn.cn" or parsed.query or parsed.fragment or not match:
+        return {"original": url}
+    kind = match[1].lower()
+    if "avatar" in kind:
+        sizes = ["w96"]
+    elif "emoji" in kind:
+        sizes = ["w128"]
+    else:
+        sizes = ["w800", "h1440"] if cover else ["h1440"]
+    stem = url.rsplit(".", 1)[0]
+    suffix = "jpg" if match[2].lower() in ("jpg", "jpeg") else "png"
+    return {size: f"{stem}-{size}.{suffix}" for size in sizes} | {"original": url}
 
 
-_SIZES = {"avatar": "w96", "coverUrl": "w800", "backgroundUrl": "w800"}
-_IMAGES = {".webp", ".png", ".jpg", ".jpeg", ".gif"}
+_SUFFIXES = {".webp", ".png", ".jpg", ".jpeg", ".gif", ".mp3"}
 
 
-def _media(node: Any, size: str | None = None) -> Iterator[tuple[Any, Any, str]]:
+def _links(node: Any) -> Iterator[tuple[Any, Any, str]]:
     """Yield ``(container, key, url)`` for every media link anywhere below ``node``."""
     for key, value in list(node.items() if isinstance(node, dict) else enumerate(node)):
         if isinstance(value, dict | list):
-            yield from _media(value, size)
+            yield from _links(value)
         elif isinstance(value, str) and re.fullmatch(r"https://\S+", value):
-            if Path(httpx2.URL(value).path).suffix.lower() in {*_IMAGES, ".mp3"}:
-                yield node, key, _variant(value, size or _SIZES.get(key, "h1440"))
+            if Path(httpx2.URL(value).path).suffix.lower() in _SUFFIXES:
+                yield node, key, value
             elif "hycdn.cn/" in value:
                 logger.warning(f"Channel link not archived ({key}): {value}")
 
@@ -138,26 +150,46 @@ async def mirror(
         or not isinstance(data.get("posts"), list)
     ):
         raise ValueError("Expected a WeedySecret communication_channel.json v1")
-    fields = [*_media(data["emojis"], "w128"), *_media(data["posts"])]
-    targets = {url: _destination(url) for _, _, url in fields}
+    links = [
+        (node, key, url, _renditions(url, cover=key in ("coverUrl", "backgroundUrl")))
+        for node, key, url in [*_links(data["emojis"]), *_links(data["posts"])]
+    ]
+    files = {url: _destination(url) for *_, sizes in links for url in sizes.values()}
+    # Some originals are not public. Anything else that is missing is an error.
+    optional = {sizes["original"] for *_, sizes in links if len(sizes) > 1}
     for directory in ("images", "audio"):
         (output / directory).mkdir(parents=True, exist_ok=True)
     limit = anyio.Semaphore(concurrency)
 
     async def fetch(url: str) -> None:
-        path = output / targets[url]
+        path = output / files[url]
         if path.is_file():
             return
-        async with limit:
-            content = await _download(client, url)
+        try:
+            async with limit:
+                content = await _download(client, url)
+        except httpx2.HTTPStatusError as error:
+            if url in optional and error.response.status_code == 403:
+                return
+            raise
         _verify(url, content)
         replace_file(path, content)
 
-    await amap(fetch, targets)
-    for obj, key, url in fields:
-        obj[key] = targets[url]
+    await amap(fetch, files)
+    saved = {url: path for url, path in files.items() if (output / path).is_file()}
+    media: dict[str, dict[str, str]] = {}
+    for node, key, url, sizes in links:
+        node[key] = saved[next(iter(sizes.values()))]
+        media.setdefault(url, {}).update(
+            {size: saved[file] for size, file in sizes.items() if file in saved}
+        )
+    data["media"] = media
     replace_file(output / "index.json", json.dumps(data, ensure_ascii=False).encode())
-    return len(targets)
+    logger.info(
+        f"CommunicationChannel: {len(data['posts'])} posts, {len(saved)} files, "
+        f"{len(files) - len(saved)} originals not public"
+    )
+    return len(saved)
 
 
 _FEED = "https://weedy.prts.wiki/communication_channel.json"
@@ -178,5 +210,4 @@ async def communication_channel(
             raise SkipTask("Weedy snapshot not published, keeping previous feed")
         response.raise_for_status()
         data = response.json()
-    count = await mirror(data, output_dir, http, config.max_concurrent_downloads)
-    logger.info(f"CommunicationChannel: {len(data['posts'])} posts, {count} files")
+    await mirror(data, output_dir, http, config.max_concurrent_downloads)

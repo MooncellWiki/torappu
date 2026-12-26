@@ -11,7 +11,7 @@ import httpx2
 
 from torappu import Client, Config, SkipTask, discover_tasks
 from torappu.core.tasks.communication_channel import (
-    _variant,
+    _renditions,
     communication_channel,
     mirror,
 )
@@ -52,20 +52,67 @@ def sample(url: str, song: str = SONG) -> dict:
 
 
 class ChannelTests(unittest.TestCase):
-    def test_webview_renditions(self):
-        base = "https://web.hycdn.cn/arknights/webview/communication_channel/imports"
-        for kind, size in [
-            ("post-image", "w800"),
-            ("post-image", "h1440"),
-            ("character-avatar", "w96"),
-            ("emoji", "w128"),
+    def test_renditions(self):
+        base = "https://web.hycdn.cn/arknights/webview/communication_channel"
+        for path, cover, sizes in [
+            ("imports/post-image/v1/file", True, ["w800", "h1440"]),
+            ("imports/post-image/v1/file", False, ["h1440"]),
+            ("imports/character-avatar/v1/file", False, ["w96"]),
+            ("avatars/v1/a-w-B1", False, ["w96"]),
+            ("imports/emoji/v1/file", False, ["w128"]),
         ]:
-            original = f"{base}/{kind}/v1/file.jpg"
-            result = f"{base}/{kind}/v1/file-{size}.jpg"
-            self.assertEqual(_variant(original, size), result)
-            self.assertEqual(_variant(result, size), result)
-        rendered = f"{base}/text-cover-render/file.png"
-        self.assertEqual(_variant(rendered, "w800"), rendered)
+            stem = f"{base}/{path}"
+            self.assertEqual(
+                list(_renditions(f"{stem}.jpeg", cover=cover).items()),
+                [(size, f"{stem}-{size}.jpg") for size in sizes]
+                + [("original", f"{stem}.jpeg")],
+            )
+        for url in [
+            f"{base}/imports/post-image/v1/file-w800.jpg",
+            f"{base}/imports/text-cover-render/file.png",
+            f"{base}/imports/post-image/v1/file.jpg?x=1",
+            "https://example.org/images/v1/file.jpg",
+        ]:
+            self.assertEqual(_renditions(url, cover=True), {"original": url})
+
+    def test_keeps_sizes_in_use_and_public_originals(self):
+        base = "https://web.hycdn.cn/feed"
+        image, avatar = f"{base}/post-image/v1/a.jpg", f"{base}/avatars/v1/b.png"
+
+        async def check(output: Path, denied: str):
+            def respond(req):
+                if str(req.url) == denied:
+                    return httpx2.Response(403)
+                return httpx2.Response(
+                    200, content=MP3 if req.url.path.endswith(".mp3") else PNG
+                )
+
+            data = sample(avatar)
+            data["posts"][0]["coverUrl"] = image
+            async with httpx2.AsyncClient(
+                transport=httpx2.MockTransport(respond)
+            ) as client:
+                await mirror(data, output, client, 2)
+            return json.loads((output / "index.json").read_text())
+
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp)
+            feed = anyio.run(check, output, image)
+            media = feed["media"]
+            self.assertEqual(list(media[image]), ["w800", "h1440"])
+            self.assertEqual(list(media[avatar]), ["w96", "original"])
+            self.assertEqual(list(media[SONG]), ["original"])
+            post = feed["posts"][0]
+            self.assertEqual(post["coverUrl"], media[image]["w800"])
+            self.assertEqual(post["author"]["avatar"], media[avatar]["w96"])
+            for sizes in media.values():
+                for path in sizes.values():
+                    self.assertTrue((output / path).is_file())
+        # Only originals may be refused.
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(ExceptionGroup):
+                anyio.run(check, Path(tmp), f"{base}/post-image/v1/a-h1440.jpg")
+            self.assertFalse((Path(tmp) / "index.json").exists())
 
     def test_archives_all_media_once(self):
         async def check(root: Path):
