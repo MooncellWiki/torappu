@@ -25,6 +25,10 @@ class Config(BaseSettings):
 
     sentry_dsn: str | None = None
 
+    # Local overrides for the CommunicationChannel task.
+    communication_channel_snapshot: Path | None = None
+    communication_channel_audio_dir: Path | None = None
+
     # Filesystem layout. Defaults anchor to the repository root (what the
     # editable install and the Docker image use); override via STORAGE_DIR /
     # FBS_DIR / ASSETS_DIR or constructor kwargs when torappu is installed as a

@@ -40,15 +40,15 @@ torappu lookup --search turdus
 
 ### 罗德岛动态频道
 
-频道更新独立于游戏资源版本。WeedySecret 每次生成快照后，可以单独执行以下命令。
+任务 `CommunicationChannel` 与其他任务一起注册。默认从 Weedy 读取 `communication_channel.json`，也可通过 `COMMUNICATION_CHANNEL_SNAPSHOT` 指定本地快照。频道内容可以独立更新，任务无需 AssetBundle 变更即可执行。手动刷新时省略上一版参数。
 
 ```bash
-uv run torappu channel-assets /path/to/backup/communication_channel.json
+uv run torappu run <CLIENT_VERSION> <RES_VERSION> -i CommunicationChannel
 ```
 
-命令会在 `<STORAGE_DIR>/asset/raw/communication_channel/` 下缓存帖子图片、封面、头像和表情，按 URL 去重。仅从指定的鹰角 HTTPS 域名读取图片。全部成功后替换 `index.json`，其中的图片地址相对该目录。可追加 `--audio-dir /path/to/library`，按 `<帖子 ID>.mp3` 导入有权使用的本地音源。没有对应文件时保留曲目信息。
+任务按 WebView 规格同步封面（w800）、大图（h1440）、头像（w96）和表情（w128），按 URL 去重。帖文音源从本地 `<STORAGE_DIR>/communication_channel/` 读取，可用 `COMMUNICATION_CHANNEL_AUDIO_DIR` 覆盖。优先按 `<资源 SHA-256>.mp3` 匹配并校验，兼容 `<帖子 ID>.mp3`。全部资源处理成功后原子替换 `<STORAGE_DIR>/asset/raw/communication_channel/index.json`。远端快照尚未发布（404）时跳过并保留已有索引。
 
-将整个目录按现有方式提供在 `/assets/communication_channel/`，PRTS 微件使用 `source=torappu` 即可读取。运行 `uv run python -m unittest discover tests` 验证资源同步。
+将整个目录提供在 `/assets/communication_channel/`，PRTS 频道微件即可通过 `source=torappu` 使用。频道固定界面资源和背景音乐随微件打包。
 
 ### Docker
 

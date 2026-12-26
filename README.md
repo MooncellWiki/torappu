@@ -40,13 +40,13 @@ torappu lookup --search turdus
 
 ### Rhodes Island Communication Channel
 
-After WeedySecret exports a new snapshot, refresh the channel independently of game resource versions.
+The `CommunicationChannel` task reads Weedy’s `communication_channel.json` or a local file specified by `COMMUNICATION_CHANNEL_SNAPSHOT`. It does not depend on bundle changes. Omit the previous version when refreshing just this task.
 
 ```bash
-uv run torappu channel-assets /path/to/backup/communication_channel.json
+uv run torappu run <CLIENT_VERSION> <RES_VERSION> -i CommunicationChannel
 ```
 
-This caches post images, covers, avatars and emoji by URL under `<STORAGE_DIR>/asset/raw/communication_channel/`. It replaces `index.json` only after all downloads succeed. Use `--audio-dir /path/to/library` to include local tracks you have permission to use, named `<post-id>.mp3`. Publish the directory under `/assets/communication_channel/` for the PRTS widget's `source=torappu` mode.
+It caches covers (w800), post images (h1440), avatars (w96) and emoji (w128) by URL. Place local post audio in `<STORAGE_DIR>/communication_channel/` or set `COMMUNICATION_CHANNEL_AUDIO_DIR`. The task first checks `<asset-sha256>.mp3` against the digest in the post, then falls back to `<post-id>.mp3` when absent. The task atomically replaces `<STORAGE_DIR>/asset/raw/communication_channel/index.json` on success and skips an unpublished Weedy snapshot (HTTP 404). Serve the directory at `/assets/communication_channel/` for the PRTS widget’s `source=torappu` mode. The widget includes its own UI and background music.
 
 ### Docker
 
