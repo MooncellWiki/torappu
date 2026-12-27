@@ -26,6 +26,7 @@ from enum import IntEnum
 from functools import cache
 from pathlib import Path, PurePosixPath
 from typing import Any
+from uuid import uuid4
 
 import anyio
 import bson
@@ -40,6 +41,8 @@ from torappu.config import Config
 from torappu.core.client import Client
 from torappu.core.tasks.utils import m_script_to_bytes
 from torappu.core.utils.concurrency import amap
+from torappu.core.utils.fs import exclusive_lock, replace_file
+from torappu.core.utils.path import RES_VERSION_PATTERN
 from torappu.core.utils.thread import run_sync
 from torappu.models import GameDataReady
 
@@ -247,6 +250,29 @@ def _unpack_bundle(bundle_path: str, gamedata_dir: Path, fbs_dir: Path) -> None:
         dest.write_bytes(content)
 
 
+@run_sync
+def publish_latest(root: Path, version: str) -> None:
+    """Publish atomically without rolling back latest during a backfill."""
+    if platform.system() == "Windows":
+        return
+    with exclusive_lock(root / ".latest.lock"):
+        latest = root / "latest"
+        if latest.is_symlink() and latest.is_dir():
+            current = latest.readlink().name
+            if current == version:
+                return
+            old = RES_VERSION_PATTERN.fullmatch(current)
+            new = RES_VERSION_PATTERN.fullmatch(version)
+            if old and new and old["timestamp"] > new["timestamp"]:
+                return
+        link = root / f".latest-{uuid4().hex}"
+        link.symlink_to(f"./{version}", True)
+        try:
+            link.replace(latest)
+        finally:
+            link.unlink(missing_ok=True)
+
+
 @task("GameData", priority=0)
 async def gamedata(client: Client, config: Config) -> None:
     """Decode every ``gamedata/*`` bundle into ``config.gamedata_dir/<res_version>``.
@@ -261,6 +287,9 @@ async def gamedata(client: Client, config: Config) -> None:
             if asset.startswith("gamedata/")
         }
     )
+    if not bundles:
+        raise ValueError(f"no gamedata in {config.region} {client.res_version}")
+    fbs_dir = config.gamedata_schemas(client.asset_to_bundle.keys())
     paths = await amap(client.fetch_asset_bundle, bundles)
     # The ready marker of an earlier decode stays in place while this one runs.
     gamedata_dir.mkdir(parents=True, exist_ok=True)
@@ -268,16 +297,11 @@ async def gamedata(client: Client, config: Config) -> None:
     decoding_path.touch()
     async with anyio.create_task_group() as tg:
         for path in paths:
-            tg.start_soon(_unpack_bundle, path, gamedata_dir, config.fbs_dir)
+            tg.start_soon(_unpack_bundle, path, gamedata_dir, fbs_dir)
 
-    if platform.system() != "Windows":
-        latest = config.gamedata_dir / "latest"
-        latest.unlink(True)
-        latest.symlink_to(f"./{client.version.res_version}", True)
-
-    ready_path = gamedata_dir / READY_MARKER
-    ready_path.write_text(
-        GameDataReady().model_dump_json(indent=2) + "\n",
-        encoding="utf-8",
+    replace_file(
+        gamedata_dir / READY_MARKER,
+        (GameDataReady().model_dump_json(indent=2) + "\n").encode(),
     )
+    await publish_latest(config.gamedata_dir, client.res_version)
     decoding_path.unlink()

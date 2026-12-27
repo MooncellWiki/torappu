@@ -27,6 +27,14 @@ docker run --rm --env-file .env \
   ghcr.io/mooncellwiki/torappu <CLIENT_VERSION> <RES_VERSION>
 ```
 
+After building locally, override the entrypoint to archive the latest regional versions.
+
+```bash
+docker run --rm --entrypoint torappu --user "$(id -u):$(id -g)" \
+  -v "$(pwd)/storage:/app/storage" torappu gamedata \
+  --region TW --region KR --region JP --region EN
+```
+
 ## Storage & Permissions
 
 The container runs as non-root user `10001:10001` with `HOME=/tmp`.

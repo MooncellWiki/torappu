@@ -2,6 +2,21 @@
 
 [English](../en/usage.md) | 简体中文 · [返回 README](../../README.zh-CN.md)
 
+## 多区服游戏数据归档
+
+```bash
+torappu gamedata --region TW --region KR --region JP --region EN
+torappu gamedata --region JP --force
+torappu run --region JP 38.7.61 26-12-23-18-35-24_25c528
+torappu lookup --region JP --search gamedata/excel/character_table
+```
+
+`gamedata` 每次查询各区服的 Android 热更新版本，依次执行 `GameData`、`StoryArchive` 和 `LevelArchive`。单个区服失败后其余区服仍会继续，最终以非零状态退出并列出失败区服。已完成的版本会跳过，解码中断后再次运行会重试。如果仅累积归档未完成，则复用已解码的文件。`--force` 可强制重新解码。
+
+`--region` 不区分大小写，省略时读取 `TORAPPU_REGION`，默认 CN。CN 保留现有目录。其他区服在 `assetbundle/`、`hot_update_list/`、`asset/gamedata/` 和 `asset/raw/` 下分别使用大写区服子目录。例如日服快照位于 `storage/asset/gamedata/JP/<res_version>/`，旁边的 `latest`、`all/story` 和 `all/levels` 只包含日服数据。
+
+指定历史版本时使用 `run --region`。非 CN 区服在没有指定 `-i` 时默认只运行上述三个任务。对应的表结构由 OpenArknightsFBS 的 `regions.json` 决定，类型标识不匹配时会停止解码。若历史版本使用其他结构，可将 `FBS_DIR` 指向匹配的独立 FBS 目录。
+
 ## 运行解包流水线（`torappu run`）
 
 ```bash

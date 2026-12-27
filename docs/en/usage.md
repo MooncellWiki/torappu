@@ -2,6 +2,21 @@
 
 English | [简体中文](../zh-CN/usage.md) · [Back to README](../../README.md)
 
+## Regional gamedata archives
+
+```bash
+torappu gamedata --region TW --region KR --region JP --region EN
+torappu gamedata --region JP --force
+torappu run --region JP 38.7.61 26-12-23-18-35-24_25c528
+torappu lookup --region JP --search gamedata/excel/character_table
+```
+
+Each invocation of `gamedata` discovers the latest Android version per region, then runs `GameData`, `StoryArchive` and `LevelArchive`. Regions run sequentially. A failed region does not block the others. The command lists failures and exits nonzero. It skips complete versions, retries interrupted decoding and reuses decoded files if only a cumulative archive is incomplete. Pass `--force` to decode again.
+
+Region names are case-insensitive. The default is `TORAPPU_REGION` or CN. CN keeps the existing paths. Other regions add an uppercase directory under each of `assetbundle/`, `hot_update_list/`, `asset/gamedata/` and `asset/raw/`. For example, `storage/asset/gamedata/JP/<res_version>/` has its own neighboring `latest`, `all/story` and `all/levels` for JP.
+
+Use `run --region` for an explicit version. Outside CN, omitting `-i` selects the three gamedata tasks. OpenArknightsFBS supplies the schema mapping in `regions.json`. A mismatched table hash stops decoding. For older layouts, set `FBS_DIR` to a standalone directory with the matching schemas.
+
 ## Running the pipeline (`torappu run`)
 
 ```bash

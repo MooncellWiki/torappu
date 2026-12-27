@@ -2,7 +2,7 @@
 
 [English](README.md) | 简体中文
 
-明日方舟（国服安卓官服）资源解包工具，支持解包游戏数据、立绘、图标、音频、视频、Spine 等资源，可作为命令行工具、Docker 镜像或 Python 库使用。
+明日方舟 Android 资源解包工具，支持 CN、TW、KR、JP 和 EN 的游戏数据归档。国服还支持解包游戏数据、立绘、图标、音频、视频、Spine 等资源，可作为命令行工具、Docker 镜像或 Python 库使用。
 
 ## 安装
 
@@ -23,6 +23,9 @@ uv sync
 在仓库内可使用 `uv run torappu ...`（全局安装后直接执行 `torappu ...`，也支持 `python -m torappu`）。
 
 ```bash
+# 按区服获取当前版本并归档游戏数据、剧情和关卡
+torappu gamedata --region TW --region KR --region JP --region EN
+
 # 全量解包
 torappu run <CLIENT_VERSION> <RES_VERSION>
 
@@ -57,6 +60,7 @@ docker run --rm --user "$(id -u):$(id -g)" \
 
 | 变量名 | 默认值 | 说明 |
 | --- | --- | --- |
+| `TORAPPU_REGION` | `CN` | 默认区服，可选 CN、TW、KR、JP、EN。命令行 `--region` 优先 |
 | `ENVIRONMENT` | `debug` | `debug` 或 `production`（同时作为 Sentry 环境名） |
 | `LOG_LEVEL` | `DEBUG` | 日志级别 |
 | `TIMEOUT` | `10` | HTTP 请求超时时间（秒） |

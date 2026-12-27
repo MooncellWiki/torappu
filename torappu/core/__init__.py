@@ -5,13 +5,15 @@ from collections.abc import Collection
 
 import anyio
 
-from torappu import get_config
+from torappu import Region, get_config
 from torappu.config import Config
 from torappu.log import logger
 from torappu.models import Diff, Version
 
 from .client import Client
 from .tasks.base import SkipTask, Task, UpstreamFailed, registered_tasks
+
+GAMEDATA_TASKS = ("GameData", "StoryArchive", "LevelArchive")
 
 TASKS_MODULE_PATH = importlib.import_module("torappu.core.tasks").__path__
 
@@ -61,6 +63,8 @@ async def run_pipeline(
 ) -> list[str]:
     """Run every task whose dependencies accept the ``prev`` -> ``version`` diff.
 
+    With no explicit includes, CN runs the full pipeline and the other
+    regions run GameData plus the story and level archives.
     Tasks of the same priority run concurrently; priorities run in ascending
     order. A task raising is logged and does not stop the others; the names of
     such tasks are returned. A task whose input comes from one of them (e.g.
@@ -72,10 +76,16 @@ async def run_pipeline(
         logger.info("Version did not change, skipping running")
         return []
 
-    client = Client(version, prev, config or get_config())
+    config = config or get_config()
+    if config.region is not Region.CN and not include:
+        include = GAMEDATA_TASKS
+    client = Client(version, prev, config)
     failed: list[str] = []
     try:
-        await client.init()
+        # GameData fetches its own bundles through the resource index. The
+        # other anon/refs bundles are only needed for non-gamedata tasks.
+        data_only = bool(include) and set(include).issubset(GAMEDATA_TASKS)
+        await client.init(prefetch_anon=not data_only)
         diff = client.diff()
 
         for priority, tasks in discover_tasks().items():

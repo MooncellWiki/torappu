@@ -1,4 +1,4 @@
-"""Console entrypoint: ``torappu run`` (unpack pipeline) and ``torappu lookup``.
+"""Console entrypoint for ``run``, ``gamedata`` and ``lookup``.
 
 Registered as the ``torappu`` script in ``pyproject.toml``; ``python -m torappu``
 routes here as well. Process-wide side effects (logging sinks, sentry,
@@ -13,7 +13,7 @@ import sys
 import anyio
 import click
 
-from torappu import __version__, get_config
+from torappu import Region, __version__, get_config
 from torappu.log import logger, setup_logging
 from torappu.lookup import lookup
 from torappu.models import Version
@@ -32,7 +32,11 @@ def cli() -> None:
 
 
 async def _run_pipeline(
-    version: Version, prev: Version | None, exclude: list[str], include: list[str]
+    version: Version,
+    prev: Version | None,
+    exclude: list[str],
+    include: list[str],
+    region: Region | None,
 ) -> list[str]:
     import sentry_sdk
     from sentry_sdk.integrations.asyncio import enable_asyncio_integration
@@ -43,6 +47,8 @@ async def _run_pipeline(
     from torappu.core import run_pipeline
 
     config = get_config()
+    if region is not None:
+        config = config.for_region(region)
     sentry_sdk.init(
         dsn=config.sentry_dsn,
         environment=config.environment,
@@ -67,9 +73,9 @@ async def _run_pipeline(
     # Patch the event loop created for this invocation of the CLI.
     enable_asyncio_integration()
 
-    logger.info(f"Remote version: {version!r}, Local version: {prev!r}")
+    logger.info(f"{config.region} remote version: {version!r}, local version: {prev!r}")
     with sentry_sdk.start_span(name="torappu.run") as span:
-        failed = await run_pipeline(version, prev, exclude, include)
+        failed = await run_pipeline(version, prev, exclude, include, config=config)
         if failed:
             span.status = "error"
         return failed
@@ -78,6 +84,7 @@ async def _run_pipeline(
 @cli.command()
 @click.argument("client_version")
 @click.argument("res_version")
+@click.option("--region", type=click.Choice(Region, case_sensitive=False))
 @click.option("-c", "--prev-client-version", help="prev client version")
 @click.option("-r", "--prev-res-version", help="prev res version")
 @click.option(
@@ -89,6 +96,7 @@ async def _run_pipeline(
 def run(
     client_version: str,
     res_version: str,
+    region: Region | None,
     prev_client_version: str | None,
     prev_res_version: str | None,
     exclude: str | None,
@@ -113,6 +121,7 @@ def run(
             prev,
             (exclude and exclude.split(",")) or [],
             (include and include.split(",")) or [],
+            region,
         )
     except Exception as exc:
         # hot update list / manifest / anon prefetch failed: nothing ran
@@ -128,6 +137,35 @@ def run(
         logger.info(
             f"Pipeline completed successfully for {client_version} {res_version}"
         )
+
+
+@cli.command("gamedata")
+@click.option(
+    "--region",
+    "regions",
+    type=click.Choice(Region, case_sensitive=False),
+    multiple=True,
+    help="Repeat to archive multiple regions. Defaults to TORAPPU_REGION or CN.",
+)
+@click.option("--force", is_flag=True, help="Decode even if the snapshot is ready.")
+def gamedata(regions: tuple[Region, ...], force: bool) -> None:
+    """Archive the latest GameData, story and level files for each region."""
+    from torappu.core.regions import archive_gamedata
+
+    async def sync() -> list[str]:
+        config = get_config()
+        failed: list[str] = []
+        # Run one region at a time to bound UnityPy memory and network load.
+        for region in dict.fromkeys(regions or (config.region,)):
+            try:
+                await archive_gamedata(config.for_region(region), force=force)
+            except Exception as exc:
+                logger.opt(exception=exc).error(f"{region} gamedata archive failed")
+                failed.append(region.value)
+        return failed
+
+    if failed := anyio.run(sync):
+        raise click.ClickException(f"Failed regions: {', '.join(failed)}")
 
 
 cli.add_command(lookup)
