@@ -27,6 +27,14 @@ docker run --rm --env-file .env \
   ghcr.io/mooncellwiki/torappu <CLIENT_VERSION> <RES_VERSION>
 ```
 
+本地构建后，覆盖默认入口即可自动获取最新版本并按区服归档。
+
+```bash
+docker run --rm --entrypoint torappu --user "$(id -u):$(id -g)" \
+  -v "$(pwd)/storage:/app/storage" torappu gamedata \
+  --region TW --region KR --region JP --region EN
+```
+
 ## 挂载与权限
 
 容器默认以非 root 用户 `10001:10001` 运行，且 `HOME=/tmp`。

@@ -2,7 +2,7 @@
 
 English | [简体中文](README.zh-CN.md)
 
-An Arknights (CN official Android) asset unpacker for game data, art, audio, video, and Spine assets. Usable as a CLI, Docker image, or Python library.
+Archive Arknights Android game data for CN, TW, KR, JP and EN. The CN pipeline also extracts art, audio, video and Spine assets. Usable as a CLI, Docker image, or Python library.
 
 ## Installation
 
@@ -23,6 +23,9 @@ If you already cloned without submodules, run `git submodule update --init --rec
 Inside the repo, run with `uv run torappu ...` (or `torappu ...` when installed globally; `python -m torappu` also works).
 
 ```bash
+# Archive current game data, story scripts and levels for four regions
+torappu gamedata --region TW --region KR --region JP --region EN
+
 # Full extraction
 torappu run <CLIENT_VERSION> <RES_VERSION>
 
@@ -57,6 +60,7 @@ Configure via environment variables or a `.env` file (`~` is expanded in paths):
 
 | Variable | Default | Description |
 | --- | --- | --- |
+| `TORAPPU_REGION` | `CN` | Default region (CN, TW, KR, JP, EN). The CLI `--region` flag takes precedence |
 | `ENVIRONMENT` | `debug` | `debug` or `production` (also sets Sentry environment) |
 | `LOG_LEVEL` | `DEBUG` | Log level |
 | `TIMEOUT` | `10` | HTTP request timeout in seconds |

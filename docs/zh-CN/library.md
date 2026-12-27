@@ -16,6 +16,10 @@ version = torappu.Version(
 
 
 async def main() -> None:
+    regional = torappu.get_config().for_region("TW")
+    archived = await torappu.archive_gamedata(regional)
+    print(archived.res_version, regional.gamedata_dir)
+
     # 运行指定解包任务，返回执行失败的任务名列表
     failed = await torappu.run_pipeline(version, include=["GameData"])
 

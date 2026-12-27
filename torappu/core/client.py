@@ -19,7 +19,9 @@ class Client(AssetBundleClient):
         self.prev_hot_update_list: HotUpdateInfo | None = None
         self.anon_paths: set[str] = set()
 
-    async def init(self, *, prefer_cached_manifest: bool = False):
+    async def init(
+        self, *, prefer_cached_manifest: bool = False, prefetch_anon: bool = True
+    ):
         await super().init(prefer_cached_manifest=prefer_cached_manifest)
 
         if self.prev_version is not None and self.prev_version.res_version is not None:
@@ -29,7 +31,8 @@ class Client(AssetBundleClient):
         else:
             self.prev_hot_update_list = None
 
-        await self.init_anon()
+        if prefetch_anon:
+            await self.init_anon()
 
     async def init_anon(self):
         async def resolve_anon_path(path: str):

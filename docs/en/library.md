@@ -16,6 +16,10 @@ version = torappu.Version(
 
 
 async def main() -> None:
+    regional = torappu.get_config().for_region("TW")
+    archived = await torappu.archive_gamedata(regional)
+    print(archived.res_version, regional.gamedata_dir)
+
     # Run selected tasks; returns names of tasks that failed
     failed = await torappu.run_pipeline(version, include=["GameData"])
 

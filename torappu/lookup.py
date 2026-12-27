@@ -26,7 +26,7 @@ from UnityPy.classes import PPtr
 from UnityPy.environment import Environment
 from UnityPy.files.ObjectReader import ObjectReader
 
-from torappu import get_config
+from torappu import Region, get_config
 from torappu.config import Config
 from torappu.core.assets import AssetBundleClient
 from torappu.core.utils.path import RES_VERSION_PATTERN
@@ -261,6 +261,7 @@ async def _run(
 
 @click.command("lookup")
 @click.argument("name", nargs=-1)
+@click.option("--region", type=click.Choice(Region, case_sensitive=False))
 @click.option("--res", "res_version", default=None, help="res_version snapshot")
 @click.option("--resolve-only", is_flag=True, help="only print mapping, no download")
 @click.option("--search", is_flag=True, help="treat NAME as substring and list matches")
@@ -276,6 +277,7 @@ async def _run(
 )
 def lookup(
     name: tuple[str, ...],
+    region: Region | None,
     res_version: str | None,
     resolve_only: bool,
     search: bool,
@@ -292,6 +294,8 @@ def lookup(
         logger.configure(extra={"log_level": "WARNING"})
 
     config = get_config()
+    if region is not None:
+        config = config.for_region(region)
     if res_version is None:
         try:
             res_version = latest_res_version(config)

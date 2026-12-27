@@ -17,12 +17,14 @@ from tenacity import retry, stop_after_attempt
 from UnityPy.classes import MonoBehaviour
 
 from torappu.config import Config
-from torappu.consts import HEADERS, HG_CN_BASEURL, RESOURCE_MANIFEST_IDX_NAME
+from torappu.consts import HEADERS, RESOURCE_MANIFEST_IDX_NAME
 from torappu.core.utils.concurrency import amap
+from torappu.core.utils.fs import replace_file
 from torappu.core.utils.path import hg_normalize_url
 from torappu.core.utils.unity import install_unity_patches
 from torappu.log import logger
 from torappu.models import ABInfo, HotUpdateInfo
+from torappu.regions import ENDPOINTS
 
 install_unity_patches()
 
@@ -77,6 +79,7 @@ class AssetBundleClient:
     def __init__(self, res_version: str, config: Config) -> None:
         self.res_version = res_version
         self.config = config
+        self.asset_url = ENDPOINTS[config.region].assets
         self.http_client = httpx2.AsyncClient(
             http2=True,
             timeout=httpx2.Timeout(config.timeout, pool=None),
@@ -115,17 +118,22 @@ class AssetBundleClient:
         logger.debug(f"Downloading hot update list (res_version: {res_version})")
 
         response = await self.http_client.get(
-            HG_CN_BASEURL.join(f"{res_version}/hot_update_list.json"),
+            self.asset_url.join(f"{res_version}/hot_update_list.json"),
             headers=HEADERS,
         )
         response.raise_for_status()
-        result = response.json()
+        result = HotUpdateInfo.model_validate(response.json())
+        if result.version_id != res_version:
+            raise ValueError(
+                f"{self.config.region} requested {res_version}, "
+                f"received hot update list for {result.version_id}"
+            )
 
         dest_path = self.config.hot_update_list_dir / res_version
         dest_path.parent.mkdir(parents=True, exist_ok=True)
-        dest_path.write_text(response.text, encoding="utf-8")
+        replace_file(dest_path, response.text.encode("utf-8"))
 
-        return HotUpdateInfo.model_validate(result)
+        return result
 
     async def load_hot_update_list(self, res_version: str) -> HotUpdateInfo:
         return self.load_local_hot_update_list(
@@ -155,7 +163,7 @@ class AssetBundleClient:
         try:
             async with self._download_semaphore:
                 async with self.http_client.stream(
-                    "GET", HG_CN_BASEURL.join(f"{self.res_version}/{filename}")
+                    "GET", self.asset_url.join(f"{self.res_version}/{filename}")
                 ) as resp:
                     resp.raise_for_status()
                     with dest.open("wb") as f:
@@ -224,6 +232,8 @@ class AssetBundleClient:
                         f"size mismatch for {path!r} in {self.res_version}: "
                         f"expected abSize {info.ab_size}, got {size}"
                     )
+                if not info.ignore_md5 and not self._is_cached(info, unpacked_path):
+                    raise ValueError(f"MD5 mismatch for {path!r} in {self.res_version}")
                 os.replace(unpacked_path, cache_path)
             finally:
                 unpacked_path.unlink(missing_ok=True)
