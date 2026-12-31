@@ -917,15 +917,15 @@ wheels = [
 
 [[package]]
 name = "sentry-sdk"
-version = "3.0.2"
+version = "3.1.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "certifi" },
     { name = "urllib3" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/63/94/c83bcad2118a98b6d4c2dd095323a5cc464f773531bbdc8daf4e8fbb3439/sentry_sdk-3.0.2.tar.gz", hash = "sha256:373f0a15aec8faccfac73bc5e2936224b3ed0802d4316065d418ff3898b9a2da", size = 894198, upload-time = "2026-11-30T08:53:53.106Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/0c/35/9e197be685a532adcb86a4cf7f791b2a590e072b9b65389429e5fdec9c47/sentry_sdk-3.1.0.tar.gz", hash = "sha256:f1c58b825e0399a75b79b624011ad68df74569c4da6b7095d938d5b04639668b", size = 901765, upload-time = "2026-12-10T09:07:44.605Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/d1/4e/05c3d8e8df0d0b272ad6ee8ce2465ec7f4cae3bc6124151ff5771d353d6f/sentry_sdk-3.0.2-py3-none-any.whl", hash = "sha256:28d9a54cfd3a278618ebb883c1eb93957505f0688d4c15c8ffc9c56ec3bc7c19", size = 477926, upload-time = "2026-11-30T08:53:52.039Z" },
+    { url = "https://files.pythonhosted.org/packages/73/e0/613112f430dbb739b3e467ce4211092402f7dcd46f2c656ef2bbcdf136cb/sentry_sdk-3.1.0-py3-none-any.whl", hash = "sha256:9fb72ef170a4f59c82e7f4ff01232beefc0160c1cd0eca713c4dac4e0d2a0687", size = 482897, upload-time = "2026-12-10T09:07:43.418Z" },
 ]
 
 [[package]]
@@ -1009,9 +1009,9 @@ requires-dist = [
     { name = "numpy", specifier = ">=2.2.4,<3.0.0" },
     { name = "pycryptodome", specifier = ">=4.1.0,<5.0.0" },
     { name = "pydantic-settings", specifier = ">=2.0.0,<3.0.0" },
-    { name = "sentry-sdk", specifier = ">=3.0.2,<3.1.0" },
+    { name = "sentry-sdk", specifier = ">=3.1.0,<3.2.0" },
     { name = "tenacity", specifier = ">=9.0.0,<10.0.0" },
-    { name = "unitypy", specifier = "==1.25.4" },
+    { name = "unitypy", specifier = "==1.26.3" },
 ]
 
 [package.metadata.requires-dev]
@@ -1067,7 +1067,7 @@ wheels = [
 
 [[package]]
 name = "unitypy"
-version = "1.25.4"
+version = "1.26.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "astc-encoder-py" },
@@ -1081,35 +1081,21 @@ dependencies = [
     { name = "texture2ddecoder" },
     { name = "tpk-ar" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/10/a4/5b1c786cae645d30c882eac7933ab7c8916e13f1a571bf7d0f2cdc942a52/unitypy-1.25.4.tar.gz", hash = "sha256:91d6169d73db8eb5f11fd6531b4e5e980f53dae00d5e3cbab827bbf4765de6d3", size = 389119, upload-time = "2026-10-03T10:05:38.41Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/8d/15/526055ea74706cc241a3400ffed94eb3f92fa7bcfdb756f605862f03d550/unitypy-1.26.3.tar.gz", hash = "sha256:3aacf0f04144f27e3f73da7865214a1ccf6cb9739bcfed8dc7d989ec8eea12a6", size = 394327, upload-time = "2026-12-31T21:01:19.363Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/7d/3a/41e059a2d7ff7487cd6ee8b67e54dddde080c67a41c043bf724c52c7ba93/unitypy-1.25.4-cp313-cp313-macosx_10_13_x86_64.whl", hash = "sha256:e922b3262d9dd4d6090e0b3a5c19b12fa2b79646ea5df05b2dbaa777a4be05ae", size = 446491, upload-time = "2026-10-03T10:04:35.35Z" },
-    { url = "https://files.pythonhosted.org/packages/dd/e7/ac03a30f5ca9639b8abd3f30e76ec218c287723dca3705f44d71d97b9cb4/unitypy-1.25.4-cp313-cp313-macosx_11_0_arm64.whl", hash = "sha256:05ce3cd2afee9886eb9579ff4848a67ccc8a749a7f906a0e08960df89169733a", size = 442812, upload-time = "2026-10-03T10:04:36.8Z" },
-    { url = "https://files.pythonhosted.org/packages/c0/0d/47f4aa517d06d98634551178586e1d7f617b48b7ae9c36109d8f849df40f/unitypy-1.25.4-cp313-cp313-manylinux_2_24_i686.manylinux_2_28_i686.whl", hash = "sha256:ab65143b22601bb3146cc489be3389ada287f27c632914d6bd400292c100f54c", size = 1306458, upload-time = "2026-10-03T10:04:38.109Z" },
-    { url = "https://files.pythonhosted.org/packages/b5/e7/30de2189ece5f0896ed484662dbd97ad5b9731cc17cf9efe3642da01ec8f/unitypy-1.25.4-cp313-cp313-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:a50ca709280cb6dd3da12038c7a7fc001767b9a8f1ab93cb2ecc8838cf49eb1f", size = 1329943, upload-time = "2026-10-03T10:04:39.402Z" },
-    { url = "https://files.pythonhosted.org/packages/fe/cc/1754269936e48b1f2bad4532eab7326c343a0c368fc5e9dd70b1d4b6c363/unitypy-1.25.4-cp313-cp313-musllinux_1_2_i686.whl", hash = "sha256:df5e50370f3a8c0cea66ec0ceb9ce42d482a417004f03e5ad3f04fc6efdce120", size = 2429458, upload-time = "2026-10-03T10:04:40.802Z" },
-    { url = "https://files.pythonhosted.org/packages/86/44/554ce0046d1b143241c247f0aaf6f918fcbaab3b12a46692f9ae2ea7e1f9/unitypy-1.25.4-cp313-cp313-musllinux_1_2_x86_64.whl", hash = "sha256:9279542e8729bfccf394fe39c9c50ed3e210778a058cf4e79aa25e1f5db339c3", size = 2342451, upload-time = "2026-10-03T10:04:42.336Z" },
-    { url = "https://files.pythonhosted.org/packages/93/f2/e51fc5ffaa157e3a72b7692696c8fd2582d7987687ed9251570e6cefb7ff/unitypy-1.25.4-cp313-cp313-win32.whl", hash = "sha256:f9123de4065e3a87c587519fda78bfc752225f79cd8a622f1293df762619e515", size = 434347, upload-time = "2026-10-03T10:04:43.943Z" },
-    { url = "https://files.pythonhosted.org/packages/b1/8e/46e1051dc09be92eb08d358ea44f7fcf68091d8e8e863d0f749f12d523da/unitypy-1.25.4-cp313-cp313-win_amd64.whl", hash = "sha256:4107c14c551d5978484b5d7852190bc1d9283eaab4b7657be8ad150c8facf711", size = 438393, upload-time = "2026-10-03T10:04:45.25Z" },
-    { url = "https://files.pythonhosted.org/packages/75/f3/59c83695d491656ff83f88969540ece38f34c5735e527ee7ae171bce2a0b/unitypy-1.25.4-cp313-cp313-win_arm64.whl", hash = "sha256:220634590b9145a070d39c003c2c0f6ae146c03754e4743cae5eacedf6da9a91", size = 440029, upload-time = "2026-10-03T10:04:46.504Z" },
-    { url = "https://files.pythonhosted.org/packages/05/32/2545b64d8287d311ca15d156a92e1ba39aa13138da61cca7194e575ec886/unitypy-1.25.4-cp314-cp314-macosx_10_15_x86_64.whl", hash = "sha256:088d6bd8a29bde1a6c629e047cce52d795fdc8f76e84d95932639eac4c3685ee", size = 446739, upload-time = "2026-10-03T10:04:47.827Z" },
-    { url = "https://files.pythonhosted.org/packages/dd/7d/e51607f45f07477ff64f85ec5a1b3ad8e81ceb7027db9d7664047cae2fd4/unitypy-1.25.4-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:2f6e6256d94ff80c917659ef5c561a7b77e811bce5baee5a9a648a4226fbe501", size = 442982, upload-time = "2026-10-03T10:04:49.18Z" },
-    { url = "https://files.pythonhosted.org/packages/89/a4/b6c605fd3ef782a102716c97b1deaf5a8c7a264246add3b931fa5d66dcc1/unitypy-1.25.4-cp314-cp314-manylinux_2_24_i686.manylinux_2_28_i686.whl", hash = "sha256:5e28dec3188cb356e5c55820bbab0ddabc52d0e4f54a098df951875ad375cfb7", size = 1304436, upload-time = "2026-10-03T10:04:50.522Z" },
-    { url = "https://files.pythonhosted.org/packages/46/33/ce57aefa2b3059be43ef14b3bb67cdaffdac19e34bbcba88129f45660472/unitypy-1.25.4-cp314-cp314-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:2b3ecb5b063bd4e8962540bd1790d5211becc3a6dd1be6fbe8896bd61fd086d1", size = 1330820, upload-time = "2026-10-03T10:04:51.847Z" },
-    { url = "https://files.pythonhosted.org/packages/3c/91/c76ede74c472d450a39cd8cc76bff3eeaec2b98914d81dab50f5a70e1184/unitypy-1.25.4-cp314-cp314-musllinux_1_2_i686.whl", hash = "sha256:589288c4927671d6df00faa27d826ff8ebccbf00a415a08194d664172e74890e", size = 2431054, upload-time = "2026-10-03T10:04:53.602Z" },
-    { url = "https://files.pythonhosted.org/packages/08/7c/44ce276b1d2c70537f40117cb8b106d0f94af024fbe6d9738c8359cb0c9b/unitypy-1.25.4-cp314-cp314-musllinux_1_2_x86_64.whl", hash = "sha256:1666b925a864e8154b922c93b55a62692db31c000b8c95f271d371697ce2b201", size = 2342769, upload-time = "2026-10-03T10:04:55.006Z" },
-    { url = "https://files.pythonhosted.org/packages/59/8b/9b44c89be7e3dbb7aecf4edbd6c04366cccc813725b46296914d22b8113d/unitypy-1.25.4-cp314-cp314-win32.whl", hash = "sha256:3900318cb2c8680957ce12a54fdc52e80d9843f7227ff40559db5db20693d45b", size = 435883, upload-time = "2026-10-03T10:04:56.351Z" },
-    { url = "https://files.pythonhosted.org/packages/ed/cc/fbc390281cfb92eba9e42a8fdcf8a06a26ca774f20d0bfb9cc3ba94f2a0d/unitypy-1.25.4-cp314-cp314-win_amd64.whl", hash = "sha256:d0349da223c9531e295204b1b987f60dad1958cbc8ea20fc5bb75b28fabcb792", size = 439691, upload-time = "2026-10-03T10:04:57.77Z" },
-    { url = "https://files.pythonhosted.org/packages/39/f5/8af3b624e04efaa88bb0a735e777d71715b67fa432f03834c9ef9b924831/unitypy-1.25.4-cp314-cp314-win_arm64.whl", hash = "sha256:5bb6995de826e325efcfabb00c75ec359280e1341f397c5a67f5ea57f3a228a4", size = 441698, upload-time = "2026-10-03T10:04:59.156Z" },
-    { url = "https://files.pythonhosted.org/packages/1b/ca/5de27ea0df61f0f1c37bea7530401bf4f3bb265529b59e32b65e97875cf6/unitypy-1.25.4-cp314-cp314t-macosx_10_15_x86_64.whl", hash = "sha256:8a79f4b7bceeb3d473102c637024df006292df0cc62e2917d124670036f08ed9", size = 448125, upload-time = "2026-10-03T10:05:00.57Z" },
-    { url = "https://files.pythonhosted.org/packages/b5/43/5e180770758cebc3559d4b26fe9a76533434d5f661eb8b31dbc9601b9093/unitypy-1.25.4-cp314-cp314t-macosx_11_0_arm64.whl", hash = "sha256:f222ef92a7c689c231ff7e718eb19a8c618c0ce095d6e712532fed07d6ea42ac", size = 444213, upload-time = "2026-10-03T10:05:02.098Z" },
-    { url = "https://files.pythonhosted.org/packages/f1/76/174f62de7dc195b179a97cd28098f7f14f3a3d0578ed29e66fa19ff95a82/unitypy-1.25.4-cp314-cp314t-manylinux_2_24_i686.manylinux_2_28_i686.whl", hash = "sha256:6d6669b2a61dc1cb79dbfef40809cd5b1b918a8545da8e2dcac261d38ef206a6", size = 1300583, upload-time = "2026-10-03T10:05:03.44Z" },
-    { url = "https://files.pythonhosted.org/packages/c2/4b/3842cc082027c1017fd918717f28515e361fecb0a06e252ba9bb6be9bb91/unitypy-1.25.4-cp314-cp314t-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:df14c55af38128e7b0767ba7409b24240f652dac1aebd566d7cf473c5b4eacd6", size = 1324348, upload-time = "2026-10-03T10:05:04.971Z" },
-    { url = "https://files.pythonhosted.org/packages/46/cd/59ad4442e97e8be74886fced4f57705e59a5ff54a875d8db86a16e6b74bc/unitypy-1.25.4-cp314-cp314t-musllinux_1_2_i686.whl", hash = "sha256:d22e5872e4f5a1448a5eec577db892adcc2e571148de4bc8345c64457fa88823", size = 2426571, upload-time = "2026-10-03T10:05:06.303Z" },
-    { url = "https://files.pythonhosted.org/packages/9d/3c/082065ab96367a9c5257b5a6ce2df6cb03cb975c46073ec888c3e8f7e0cf/unitypy-1.25.4-cp314-cp314t-musllinux_1_2_x86_64.whl", hash = "sha256:4b94ce1b39c462343af3bd779b17348a0e84168a8ef3566e7b2b1fc408540194", size = 2339656, upload-time = "2026-10-03T10:05:07.811Z" },
-    { url = "https://files.pythonhosted.org/packages/a5/fa/0f9a29f6cfcb982b842a7d1cc18be85c0eac6abd859d4a3278439648ee16/unitypy-1.25.4-cp314-cp314t-win32.whl", hash = "sha256:0bac3531a0f20c0803c9f5628a0da67fb45adcc2627494044fd26f6c8ac4eb75", size = 436475, upload-time = "2026-10-03T10:05:09.189Z" },
-    { url = "https://files.pythonhosted.org/packages/56/62/16db23462ef2aef183c4829b1a906ab0ebacd5cec30b3bed2e283c4376cf/unitypy-1.25.4-cp314-cp314t-win_amd64.whl", hash = "sha256:8971915ed1f8c497a5287bc8c1eb956ce0d59365f335806189e38da3f8ce4c58", size = 440343, upload-time = "2026-10-03T10:05:10.566Z" },
-    { url = "https://files.pythonhosted.org/packages/52/39/5f1fa1690d464e9e52610b2c56b3ccf776514bc17d5de74420bcebb5748b/unitypy-1.25.4-cp314-cp314t-win_arm64.whl", hash = "sha256:d36169296acba9916bcbe6404651adc218db67c5c08794531f17e1bd6a91ddaa", size = 442538, upload-time = "2026-10-03T10:05:11.868Z" },
+    { url = "https://files.pythonhosted.org/packages/06/35/b0ee4b0fbd75e5986a60d0200c4836bed585b15ca99d2ddf4fad3ebfd09f/unitypy-1.26.3-cp311-abi3-macosx_10_9_x86_64.whl", hash = "sha256:7637722b94ac8a50ab69968ab2a3636ee3490b18603dd9fc72ca0c0667f04da1", size = 450627, upload-time = "2026-12-31T21:00:23.826Z" },
+    { url = "https://files.pythonhosted.org/packages/7e/68/cf96990955e2bf349d10015a3ca9f4d0662510f976d9ac9ba972cf0482b5/unitypy-1.26.3-cp311-abi3-macosx_11_0_arm64.whl", hash = "sha256:ade233ca256f8e98e19993dd26f7cadadfd9b4d881d1a2252b6a33c14be0d8a2", size = 446900, upload-time = "2026-12-31T21:00:25.146Z" },
+    { url = "https://files.pythonhosted.org/packages/62/38/87707652dc3f2704086c5d1e845bc07a710ee03f29182453c69a6a2efdb1/unitypy-1.26.3-cp311-abi3-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:f881376c2ff8d1cbaf337b9050377e76375e06a082c42b020b25969cc87ac2e0", size = 1314184, upload-time = "2026-12-31T21:00:26.531Z" },
+    { url = "https://files.pythonhosted.org/packages/56/57/40b844a1e75ff0045be24035ef596edf629c6e92b46ab8afce82a4246093/unitypy-1.26.3-cp311-abi3-manylinux_2_24_armv7l.manylinux_2_31_armv7l.whl", hash = "sha256:f098af01c196eb222d48fe8b2658b4c52608c7ef0c8268065082e195810a13c4", size = 1421099, upload-time = "2026-12-31T21:00:28.098Z" },
+    { url = "https://files.pythonhosted.org/packages/92/e0/f92bc1cb6c0f6916e22dc82b5e491990837bde102e23f26285abe784d83f/unitypy-1.26.3-cp311-abi3-manylinux_2_24_i686.manylinux_2_28_i686.whl", hash = "sha256:e452f544cff1cb2321ceb9a56dc2c6aa76136636c5a9347b3ff8f5a828b3776b", size = 1304942, upload-time = "2026-12-31T21:00:29.623Z" },
+    { url = "https://files.pythonhosted.org/packages/97/76/d8123b9b636580c583a32b860f55fc682a359b0dd9a5a0d3883cc15d16fd/unitypy-1.26.3-cp311-abi3-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:a9390399176539eb5929bd955ebfd0c0cdd291a40f42bb8599711710e2d79dce", size = 1322699, upload-time = "2026-12-31T21:00:30.975Z" },
+    { url = "https://files.pythonhosted.org/packages/5d/99/dfa54b21a367fde516e854857ca273fc0a430663fc30ece59f6c38eb93ee/unitypy-1.26.3-cp311-abi3-musllinux_1_2_aarch64.whl", hash = "sha256:8cf7d65bb96d3c86ade77aa71c569402b178fd1aa0655b9552c92ee7826fa12b", size = 2268167, upload-time = "2026-12-31T21:00:32.709Z" },
+    { url = "https://files.pythonhosted.org/packages/72/d9/affd749a9c7fabacb6452c8e223a1dfe88228ca883597ec2bb40b3f7f289/unitypy-1.26.3-cp311-abi3-musllinux_1_2_armv7l.whl", hash = "sha256:0c2b2fb30e8cd228fb21bf1498abc776e999773dd4154354bd8075f56072adb9", size = 2129598, upload-time = "2026-12-31T21:00:34.1Z" },
+    { url = "https://files.pythonhosted.org/packages/9f/72/181ed053db3d87d6c040c934c61e5b20434c5a7aeabd366f34f5126e5f0b/unitypy-1.26.3-cp311-abi3-musllinux_1_2_i686.whl", hash = "sha256:4207ee3baa23d57f72e9d75c19d41e7c94b17744712d0bb68118a9be69690e4f", size = 2432581, upload-time = "2026-12-31T21:00:35.845Z" },
+    { url = "https://files.pythonhosted.org/packages/d1/19/ba4fa503666ca7bb00137ede084a9f1d8027207bdfea1cb6a68c8e5f480c/unitypy-1.26.3-cp311-abi3-musllinux_1_2_x86_64.whl", hash = "sha256:dff765de67107fb4ff06f1a54eaf09d76cfdef715e8e8e870433c40aa79777ea", size = 2335541, upload-time = "2026-12-31T21:00:37.234Z" },
+    { url = "https://files.pythonhosted.org/packages/fa/c3/2c41458b2cc3f94f180c99ff07976b44836b18d5d57957a83c248857e677/unitypy-1.26.3-cp311-abi3-win32.whl", hash = "sha256:9c4e591c36f90cdfbe433658a330eccb88f326a4d3f9d7b0c9326556aeffddba", size = 440277, upload-time = "2026-12-31T21:00:38.635Z" },
+    { url = "https://files.pythonhosted.org/packages/ec/a4/db377ab1a770fdb58a284bc5b836a1ede15cf5f92026e7daaf23d5948ce3/unitypy-1.26.3-cp311-abi3-win_amd64.whl", hash = "sha256:73f3f62681adc6be871421167440119d272889eae0bdb278407148c941ecd7d5", size = 444299, upload-time = "2026-12-31T21:00:40.206Z" },
+    { url = "https://files.pythonhosted.org/packages/b5/83/735eda014312a623d55b0ea2a6eca5065fcde7fca4784a8465fc2e7bcbf2/unitypy-1.26.3-cp311-abi3-win_arm64.whl", hash = "sha256:9f9002046a91b775f5400a6ccee6cd6ab8a83b8cfecba3ce06b826c166455e71", size = 444254, upload-time = "2026-12-31T21:00:41.508Z" },
 ]
 
 [[package]]
